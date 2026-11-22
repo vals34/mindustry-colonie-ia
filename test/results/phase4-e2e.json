@@ -1,0 +1,372 @@
+{
+  "name": "phase4-e2e",
+  "ok": true,
+  "when": "2026-11-22 14:11:48 +0300",
+  "clientJar": "/tmp/mindustry-official/Mindustry.jar",
+  "clientJarExists": true,
+  "steps": [
+    {
+      "name": "baseline_server",
+      "probe": {
+        "ok": true,
+        "line": "[11-22-2026 14:11:49] [I] [none/base.js]: COLONY_PROBE_V1 tick=53.55181133002043 players=0 stance=0 needMiners=0 c2ver=0 c2en=0 force=0 gen=0 hb=0",
+        "tick": 53.55181133002043,
+        "players": 0,
+        "stance": 0,
+        "needMiners": 0,
+        "c2ver": 0,
+        "c2en": 0,
+        "force": 0,
+        "gen": 0,
+        "hb": 0
+      }
+    },
+    {
+      "name": "wait_inGame",
+      "seconds": 4.471,
+      "state": {
+        "ok": true,
+        "headless": false,
+        "client": true,
+        "server": false,
+        "inGame": true,
+        "tick": 307.3344,
+        "wave": 1,
+        "map": "Unknown",
+        "fog": false,
+        "pvp": true,
+        "team": "sharded",
+        "teamId": 1,
+        "player": {
+          "name": "Colony",
+          "team": "sharded",
+          "x": 0,
+          "y": 0
+        },
+        "core": {
+          "x": 40,
+          "y": 40,
+          "health": 1100,
+          "maxHealth": 1100,
+          "healthFrac": 1,
+          "block": "core-shard",
+          "copper": 1000,
+          "lead": 1000,
+          "silicon": 400
+        },
+        "stocks": {
+          "copper": 1000,
+          "lead": 1000,
+          "silicon": 400,
+          "total": 2400
+        },
+        "units": {
+          "allies": 0,
+          "enemiesVisible": 0,
+          "playersAllied": 0,
+          "byType": [],
+          "enemies": []
+        },
+        "threats": {
+          "enemiesVisible": 0
+        },
+        "memoryCells": [
+          {
+            "x": 44,
+            "y": 40,
+            "block": "memory-cell",
+            "values": [
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              40,
+              40,
+              0,
+              0,
+              1000,
+              1000,
+              400,
+              0,
+              0,
+              0,
+              9999,
+              9999,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 45,
+            "y": 40,
+            "block": "memory-cell",
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "colony": {
+          "version": 2,
+          "threat": 0,
+          "defX": 0,
+          "defY": 0,
+          "needMiners": 0,
+          "needBuilders": 0,
+          "needDefenders": 0,
+          "needAttackers": 0,
+          "needScouts": 1,
+          "needHealers": 0,
+          "oreX": 0,
+          "oreY": 0,
+          "coreX": 40,
+          "coreY": 40,
+          "copper": 1000,
+          "lead": 1000,
+          "silicon": 400,
+          "contacts": 0,
+          "stance": 0,
+          "contested": 0,
+          "nearestDist": 9999,
+          "bestRatio": 9999
+        },
+        "config": null,
+        "processors": [
+          {
+            "x": 43,
+            "y": 33,
+            "block": "micro-processor",
+            "writer": true,
+            "codeLength": 72
+          },
+          {
+            "x": 43,
+            "y": 36,
+            "block": "logic-processor",
+            "writer": false,
+            "codeLength": 8329
+          },
+          {
+            "x": 46,
+            "y": 36,
+            "block": "logic-processor",
+            "writer": false,
+            "codeLength": 1940
+          },
+          {
+            "x": 49,
+            "y": 36,
+            "block": "logic-processor",
+            "writer": false,
+            "codeLength": 2297
+          }
+        ]
+      }
+    },
+    {
+      "name": "player_on_server",
+      "seconds": 0.379,
+      "probe": {
+        "ok": true,
+        "line": "[11-22-2026 14:11:54] [I] [none/base.js]: COLONY_PROBE_V1 tick=344.7177453469485 players=1 stance=0 needMiners=0 c2ver=0 c2en=0 force=0 gen=0 hb=0",
+        "tick": 344.7177453469485,
+        "players": 1,
+        "stance": 0,
+        "needMiners": 0,
+        "c2ver": 0,
+        "c2en": 0,
+        "force": 0,
+        "gen": 0,
+        "hb": 0
+      }
+    },
+    {
+      "name": "post_orders",
+      "http_ms": 23.5,
+      "response": {
+        "ok": true,
+        "tileX": 43,
+        "tileY": 33,
+        "instructions": 31,
+        "bytes": 195
+      }
+    },
+    {
+      "name": "wait_effect",
+      "probe": {
+        "ok": true,
+        "line": "[11-22-2026 14:11:55] [I] [none/base.js]: COLONY_PROBE_V1 tick=399.72292546741664 players=1 stance=1 needMiners=1 c2ver=3 c2en=1 force=1 gen=42 hb=395.979373736307",
+        "tick": 399.72292546741664,
+        "players": 1,
+        "stance": 1,
+        "needMiners": 1,
+        "c2ver": 3,
+        "c2en": 1,
+        "force": 1,
+        "gen": 42,
+        "hb": 395.979373736307
+      }
+    }
+  ],
+  "xvfbStarted": false,
+  "display": ":3",
+  "boot_tail": "js Vars.mods.getScripts().runConsole(new java.lang.String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get('/workspace/mindustry/test/js/harness.js')), java.nio.charset.StandardCharsets.UTF_8))\r\n[11-22-2026 14:11:49] [I] Opened a server on port 6567.\r\n[11-22-2026 14:11:49] [I] [none/base.js]: SERVER_OPEN port=6567\r\n[11-22-2026 14:11:49] [I] [none/base.js]: TEST_STARTED phase4-e2e compile={\"queen\":{\"instructions\":288,\"error\":null,\"codeLength\":8329},\"miners\":{\"instructions\":53,\"error\":null,\"codeLength\":1940},\"flares\":{\"instructions\":70,\"error\":null,\"codeLength\":2297},\"writer\":{\"instructions\":1,\"error\":null,\"codeLength\":72}}\r\n[11-22-2026 14:11:49] [I] ok phase4-e2e\r\n",
+  "clientPid": 175099,
+  "latencies": {
+    "postHttpMs": 23.5,
+    "postToCell2Ms": 413.5,
+    "postToStanceMs": 915.6,
+    "cell2ToStanceMs": 502.1
+  },
+  "antiSpam": {
+    "intervalS": 5.05,
+    "writes": [
+      {
+        "i": 0,
+        "ok": true,
+        "http_ms": 2.2,
+        "response": {
+          "ok": true,
+          "tileX": 43,
+          "tileY": 33,
+          "instructions": 31,
+          "bytes": 195
+        }
+      },
+      {
+        "i": 1,
+        "ok": true,
+        "http_ms": 18.7,
+        "response": {
+          "ok": true,
+          "tileX": 43,
+          "tileY": 33,
+          "instructions": 31,
+          "bytes": 194
+        }
+      },
+      {
+        "i": 2,
+        "ok": true,
+        "http_ms": 24.1,
+        "response": {
+          "ok": true,
+          "tileX": 43,
+          "tileY": 33,
+          "instructions": 31,
+          "bytes": 195
+        }
+      }
+    ],
+    "allOk": true,
+    "vanillaLimit": "25 interactions / 6 s, kick à 60"
+  }
+}

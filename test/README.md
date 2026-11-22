@@ -62,3 +62,15 @@ Le layout pose aussi `cell2` en (45,40) et un Micro Processor écrivain en
 (43,33). Les tests `--supervisor` pré-remplissent ou font écrire `cell2` et
 vérifient que la reine applique (ou ignore) les consignes. Ils ne mesurent
 pas le pont HTTP client : celui-ci exige un joueur et `Call.tileConfig`.
+
+## Phase 4 (client officiel)
+
+```bash
+# Télécharger le client officiel v146, puis :
+python3 test/phase4_e2e.py --client-jar /chemin/vers/Mindustry.jar
+```
+
+Le script démarre le serveur headless (monde colonie, port 6567), lance le
+client graphique avec le mod hidden, attend `GET /state` (`inGame` vrai),
+envoie `POST /orders` et vérifie `cell2` + la posture de la reine. Résumé
+dans `test/results/phase4-e2e.json`.

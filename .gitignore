@@ -36,3 +36,4 @@ supervisor/client-mod/colony-bridge.jar
 test/results/*.json
 !test/results/index-supervisor.json
 !test/results/config-*.json
+!test/results/phase4-e2e.json

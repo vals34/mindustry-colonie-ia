@@ -177,12 +177,31 @@ public final class StateSnapshot{
         sb.append('}');
     }
 
+    /** Groups.build peut omettre certains blocs non sync côté client ; on parcourt aussi la carte. */
+    static java.util.List<Building> allBuildings(){
+        java.util.LinkedHashSet<Building> out = new java.util.LinkedHashSet<>();
+        for(Building b : Groups.build){
+            if(b != null) out.add(b);
+        }
+        if(Vars.world != null){
+            int w = Vars.world.width();
+            int h = Vars.world.height();
+            for(int x = 0; x < w; x++){
+                for(int y = 0; y < h; y++){
+                    mindustry.world.Tile tile = Vars.world.tile(x, y);
+                    if(tile != null && tile.build != null) out.add(tile.build);
+                }
+            }
+        }
+        return new java.util.ArrayList<>(out);
+    }
+
     private static void appendMemory(StringBuilder sb, Team team){
         sb.append(",\"memoryCells\":[");
         boolean first = true;
         double[] cell1 = null;
         double[] cell2 = null;
-        for(Building b : Groups.build){
+        for(Building b : allBuildings()){
             if(!(b instanceof MemoryBlock.MemoryBuild)) continue;
             if(team != null && b.team != team) continue;
             MemoryBlock.MemoryBuild mem = (MemoryBlock.MemoryBuild)b;
@@ -215,7 +234,7 @@ public final class StateSnapshot{
 
         sb.append(",\"processors\":[");
         first = true;
-        for(Building b : Groups.build){
+        for(Building b : allBuildings()){
             if(!(b instanceof LogicBlock.LogicBuild)) continue;
             if(team != null && b.team != team) continue;
             LogicBlock.LogicBuild logic = (LogicBlock.LogicBuild)b;

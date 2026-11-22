@@ -130,3 +130,21 @@ python3 test/run_tests.py --supervisor
 `Mindustry.jar` et `server-release.jar` appartiennent au projet
 [Anuken/Mindustry](https://github.com/Anuken/Mindustry) et ne sont pas inclus
 ici. Téléchargez le tag `v146` depuis les releases officielles.
+
+
+## Essai client (phase 4)
+
+Mesuré le 22 novembre 2026 à 14:11, heure d'Antananarivo (UTC+3), avec le
+client officiel `Mindustry.jar` v146 et le serveur officiel `server-release.jar`
+v146, plus le mod hidden. Le joueur `Colony` a rejoint l'équipe sharded.
+
+| Étape | Résultat |
+|-------|----------|
+| `GET /state` `inGame` | vrai en 4,47 s, stocks réels 1000 / 1000 / 400, `cell1` protocole 2 |
+| `POST /orders` | succès, 31 instructions, 195 octets compressés |
+| Consigne → `cell2` (serveur) | 414 ms |
+| Consigne → posture reine (défense, besoin mineurs 1) | 916 ms |
+| Trois écritures à 5,05 s d'intervalle | toutes acceptées, sous la limite 25 / 6 s |
+
+Commande : `python3 test/phase4_e2e.py` (placer `Mindustry.jar` v146, variable
+`MINDUSTRY_CLIENT_JAR` ou `/tmp/mindustry-official/Mindustry.jar`).

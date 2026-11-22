@@ -411,6 +411,7 @@ function bindListeners(state) {
             st.series.push(snapshot(st));
         }
         if (st.ticks >= st.maxTicks) {
+            if (st.hold) return;
             finishTest("completed");
         }
     }));
@@ -635,7 +636,8 @@ function setupColony(cfg) {
         maxTicks: cfg.maxTicks || 3600,
         sampleEvery: cfg.sampleEvery || 60,
         name: cfg.name || "unnamed",
-        outFile: cfg.outFile
+        outFile: cfg.outFile,
+        hold: !!cfg.hold
     };
 }
 
@@ -695,6 +697,34 @@ function startConfiguredTest() {
     bindListeners(st);
     st.series.push(snapshot(st));
     st.running = true;
+    if (cfg.openServer) {
+        try {
+            Vars.netServer.assigner = new NetServer.TeamAssigner({
+                assign: function(player, group) { return Team.sharded; }
+            });
+            st.notes.assigner = "sharded";
+        } catch (ae) {
+            st.notes.assignerError = String(ae);
+        }
+        try {
+            Events.on(EventType.PlayerJoin, cons(function(e) {
+                if (e.player != null) e.player.team(Team.sharded);
+            }));
+            st.notes.joinHook = true;
+        } catch (je) {
+            st.notes.joinHookError = String(je);
+        }
+        try {
+            Vars.netServer.openServer();
+            st.notes.serverOpen = true;
+            st.notes.listenPort = Vars.port;
+            print("SERVER_OPEN port=" + Vars.port);
+        } catch (oe) {
+            st.notes.serverOpen = false;
+            st.notes.serverOpenError = String(oe);
+            print("SERVER_OPEN_ERROR " + oe);
+        }
+    }
     writeUtf8("results/current.started", st.name + "\n");
     print("TEST_STARTED " + st.name + " compile=" + toJson(st.compile));
     return "ok " + st.name;
