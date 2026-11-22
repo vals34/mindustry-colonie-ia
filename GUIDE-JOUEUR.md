@@ -1,75 +1,85 @@
 # Jouer la colonie IA sur son PC (hors ligne)
 
 Ce guide est pour **jouer tout seul**, en campagne ou en partie custom, sur
-ton PC. Le superviseur Python / LLM n’est **pas nécessaire** : le bouton
-« Colonie IA » dans le jeu pose le schéma et affiche la posture.
+ton PC. Le superviseur Python / LLM n’est **pas nécessaire**.
 
-Compatible avec **Mindustry 7, build 146** (version Steam / itch.io « v7 »,
-celle testée ici). Un client **v8 / build 160** peut charger le même jar
-(mod `hidden`, sans nouveau contenu) mais n’a pas été validé de bout en bout
-dans ce dépôt : en cas de souci, reste sur le build 146.
+Compatible avec la **dernière version officielle : Mindustry 8, build 160.8**
+(itch.io : https://anuke.itch.io/mindustry — aussi sur
+https://github.com/Anuken/Mindustry/releases/tag/v160.8, publiée le
+18 novembre 2026). Vérifie dans le jeu : `Menu → About` doit afficher
+**160.8**. Le mod `colony-bridge` 0.3.0 est compilé pour ce build (Java 17+).
+
+En **partie locale** (solo ou hôte), le bouton **Colonie IA** active une
+**IA Java directe** (reine, phéromones, postures avec hystérésis, évaporation).
+C’est plus efficace que les processeurs : un tick par unité, pas de plafond
+à 1000 instructions, pas de cycle `ubind`. Sur un **serveur distant**,
+l’IA Java est volontairement coupée (le client n’a pas l’autorité) : on
+revient au schéma mlog, jouable sur Serpulo si la logique est autorisée
+(`logicUnitControl`, vrai par défaut en v8).
 
 ---
 
 ## En 5 étapes
 
-1. Installe **Mindustry build 146** (Steam ou itch.io). Dans le jeu :
-   `Menu → About` doit afficher le build 146 (ou 146.x).
+1. Installe **Mindustry 160.8** depuis [itch.io](https://anuke.itch.io/mindustry)
+   ou la [release GitHub v160.8](https://github.com/Anuken/Mindustry/releases/tag/v160.8).
+   Dans le jeu : `Menu → About` → build 160.8.
 2. Télécharge `colony-bridge.jar` depuis la
-   [release GitHub](https://github.com/vals34/mindustry-colonie-ia/releases)
-   (dépôt privé : il faut être connecté au compte qui y a accès).
+   [release GitHub v0.3.0](https://github.com/vals34/mindustry-colonie-ia/releases/tag/v0.3.0)
+   (dépôt privé : connecte-toi avec le compte qui y a accès).
 3. Installe le mod : **Mods → Import** et choisis le `.jar`, ou copie-le dans
    le dossier mods du jeu, puis relance Mindustry.
    - Linux : `~/.local/share/Mindustry/mods/`
    - Windows : `%APPDATA%\Mindustry\mods\`
    - macOS : `~/Library/Application Support/Mindustry/mods/`
    - Steam : tu peux aussi ouvrir le dossier via les propriétés du jeu.
-4. **Serpulo (recommandé pour commencer)** : avance la campagne jusqu’à
-   débloquer les blocs ci-dessous, ouvre un secteur, clique le bouton
-   **Colonie IA** (haut gauche) puis **Poser**.
-5. Construis une **usine aérienne**, quelques **Mono** et **Flare**. La
-   colonie tourne toute seule. Le panneau affiche la posture (expansion,
-   défense, raid) et les besoins. **Pause / Activer** coupent ou relancent
-   les scripts en un clic.
+4. Ouvre une mission ou une partie custom, clique **Colonie IA** (haut gauche)
+   puis **Poser**. En solo, l’IA Java démarre tout de suite.
+5. Produis des unités : **Mono / Flare / Dagger** sur Serpulo, **Elude / Stell / Merui**
+   sur Erekir. **Ne donne jamais** le contrôle des unités-cœur (Alpha/Beta/Gamma
+   ou Evoke/Incite/Emanate). Le panneau affiche posture, menace et besoins.
+   **Pause / Activer** coupent ou relancent l’IA en un clic.
 
 ---
 
 ## Quelle planète ?
 
-### Serpulo — oui, en campagne vanilla
+### Serpulo — campagne vanilla et solo
 
-C’est le mode prévu. Les Micro Processor, Memory Cell et unités Mono / Flare
-existent dans l’arbre Serpulo. Ennemis = vagues (secteurs de défense) ou
-bases à détruire (secteurs d’attaque). La reine passe en **défense** dès
-qu’une menace est détectée près de la base, et en **raid** si une cible
-faible apparaît et que les stocks suffisent.
+Mode recommandé pour commencer. En solo, l’IA Java pilote tes unités dès
+que tu poses la colonie. Les Micro Processor et Memory Cell restent utiles
+si tu veux aussi le schéma mlog (serveur distant, ou superviseur Python).
 
-### Erekir — pas en campagne vanilla, oui en custom / bac à sable
+Déblocages toujours dans l’arbre Serpulo (Graphite Press → Silicon Smelter
+→ Micro Processor → Switch → Message → Memory Cell). `ucontrol` / `ubind`
+sont autorisés en campagne tant que `logicUnitControl` est vrai (défaut v8).
 
-Vérifié dans le code officiel v146 (`Blocks$347` / `$350`, `Planets$2`) :
+### Erekir — IA Java en solo, pas le schéma processeurs en campagne
 
-- Les processeurs et Memory Cells ont `envEnabled = Env.any` : l’environnement
-  brûlant d’Erekir n’interdit pas le placement.
-- Mais un **Micro Processor** coûte **90 cuivre, 50 plomb, 50 silicium**, et
-  une **Memory Cell** **30 graphite, 30 silicium, 30 cuivre**.
-- Sur Erekir, `hiddenItems = serpuloItems − erekirItems` : cuivre et plomb
-  sont masqués. `environmentBuildable()` rend ces blocs injouables en
-  campagne. Ils n’apparaissent **pas** dans l’arbre Erekir.
-- `ucontrol` / `ubind` fonctionnent en campagne (pas d’interdiction côté
-  règles). En revanche il ne faut **jamais** lier les unités-cœur
-  (`evoke` / `incite` / `emanate`) : ce sont celles du joueur. Les scripts
-  Erekir pilotent **Elude** et **Stell** uniquement.
-- Autres différences Erekir : cœur **Bastion** (4×4, `requiresCoreZone`,
-  `incinerateNonBuildable`), brouillard activé (`fog` + `staticFog`), dépôt
-  uniquement au cœur (`onlyDepositCore`), minage par **l’unité-cœur** et les
-  **Plasma Bore** (pas de Mono ; Elude / Stell ont une capacité d’objets nulle).
-- Ressources typiques : béryllium, graphite, silicium, tungstène.
+En **partie locale**, le bouton active l’IA Java : Elude (éclaireurs hover),
+Stell (chars), Merui (mechs). Jamais Evoke / Incite / Emanate (unités-cœur :
+le minage reste au joueur / Plasma Bore).
 
-Le bouton **Colonie IA** détecte la planète et choisit le bon schéma. En
-campagne Erekir, il affiche clairement que les processeurs sont injouables.
-Tu peux quand même essayer le schéma Erekir en **partie custom / bac à sable**
-sur une carte comme *The Onset*, si le cuivre et le plomb ne sont pas masqués
-(ou après les avoir rendus visibles dans les règles).
+Les processeurs coûtent toujours du cuivre et du plomb, absents de l’économie
+Erekir et de son arbre de recherche. En campagne vanilla le chemin mlog n’est
+pas une option viable. En v160.8, `hiddenBuildItems` a disparu du moteur ;
+`environmentBuildable()` se base sur `shownPlanets`. Dans nos tests sur
+*The Onset* (bac à sable), `processorsBuildable` est resté faux : le bouton
+prend donc l’IA Java, ce qui est le comportement voulu.
+
+Le brouillard (`fog`) et `onlyDepositCore` restent typiques de la campagne
+Erekir. En solo l’IA voit le monde local (pas de client distant).
+
+### Serveurs publics Erekir
+
+L’IA Java **ne tourne pas** si tu es simple client sur un serveur distant.
+Aucun serveur public Erekir n’a pu être **vérifié** (règles live : cuivre /
+plomb / silicium disponibles + `logicUnitControl`) au 22 novembre 2026.
+La liste officielle v8 (https://github.com/Anuken/MindustryServerList/blob/master/servers_v8.json)
+donne seulement des noms et des adresses, pas les règles. Des réseaux comme
+XCore (HexedCore, https://x-core.org/en) font du PvP type Hex sur le tech
+Erekir (béryllium, Stell…), pas des processeurs Serpulo. Voir le README
+pour le détail, sans rien inventer.
 
 ---
 
@@ -145,12 +155,12 @@ utilise des seuils sûrs (500 / 400 / 200 / 60). S’il tourne, il écrit dans
 
 | Problème | Que faire |
 |----------|-----------|
-| Pas de bouton « Colonie IA » | Vérifie que le mod est bien dans Mods, `hidden` et activé, puis relance. Build 146 conseillé. |
+| Pas de bouton « Colonie IA » | Vérifie que le mod est bien dans Mods, `hidden` et activé, puis relance. Le jeu doit être en **build 160.8**. |
 | « Il manque encore : … » | Ouvre l’arbre de recherche Serpulo et débloque les blocs listés. |
 | « Pas de place près du cœur » | Dégage un rectangle d’environ 6×4 tuiles à côté du cœur (plus si cœur Bastion). |
 | Schéma prêt mais rien ne se construit | Reviens dans une unité constructrice (ou l’Evoke sur Erekir) et clique. |
 | La reine ne change pas de posture | Attends quelques secondes après la construction, vérifie que l’écrivain et les deux cellules sont bien posés, et que tu as au moins un Mono/Flare (Serpulo) ou Elude/Stell (Erekir). |
-| Message « processeurs injouables » sur Erekir | Normal en campagne vanilla. Passe par Serpulo, ou une partie custom / bac à sable. |
+| Message « processeurs injouables » sur Erekir | Normal pour le chemin mlog. En solo, le bouton active l'IA Java (Elude / Stell / Merui) : c'est le mode prévu. |
 | Serveur public qui kick le mod | Ce jar est `hidden:true` et sans contenu ; un vanilla officiel ne doit pas le voir. Un serveur avec anti-cheat agressif peut quand même refuser un client modifié. |
 
 ---

@@ -58,6 +58,10 @@ public final class ColonyDeploy{
             sb.append(",\"missingUnlocks\":").append(strings(missingUnlocks));
             sb.append(",\"missingItems\":").append(strings(missingItems));
             sb.append(",\"campaign\":").append(Vars.state != null && Vars.state.isCampaign());
+            sb.append(",\"driver\":").append(StateSnapshot.quote(ColonyControl.driver()));
+            sb.append(",\"local\":").append(ColonyLocal.isLocal());
+            sb.append(",\"javaActive\":").append(ColonyControl.isActive());
+            sb.append(",\"unitsControlled\":").append(ColonyControl.queen.unitsControlled);
             sb.append("}");
             return sb.toString();
         }
@@ -130,13 +134,15 @@ public final class ColonyDeploy{
             r.message = "Lance une mission ou une partie d'abord.";
             return r;
         }
-        if(ColonyPlanet.campaignProcessorsBlocked()){
+        if(ColonyPlanet.campaignProcessorsBlocked() && !ColonyLocal.isLocal()){
             r.error = "erekir-processeurs-masques";
             r.message = ColonyPlanet.blockedMessage();
             r.ok = false;
             return r;
         }
-        r.missingUnlocks.addAll(missingUnlocks(r.logic));
+        if(!ColonyControl.autoPrefersJava()){
+            r.missingUnlocks.addAll(missingUnlocks(r.logic));
+        }
         try{
             ColonySchematic.Built built = ColonySchematic.buildForPlanet(ColonyPlanet.detect(), r.logic);
             ItemStack[] stacks = built.schematic.requirements().toArray();
@@ -182,6 +188,29 @@ public final class ColonyDeploy{
         }
 
         r.logic = ColonySchematic.preferLogic();
+        // mode=mlog force le schéma processeurs (tests / serveur distant).
+        if(forceMlog()){
+            // chemin processeurs plus bas
+        }else if(ColonyControl.autoPrefersJava()){
+            ColonyControl.activate();
+            int spawned = 0;
+            if(testSpawn()){
+                spawned = ColonyControl.spawnTestUnits();
+                ColonyControl.activate();
+            }
+            r.ok = true;
+            r.queued = true;
+            String planet = ColonyPlanet.displayName();
+            r.message = "IA Java locale activée sur " + planet + " ("
+                + ColonyControl.queen.unitsControlled + " unités pilotes"
+                + (spawned > 0 ? ", +" + spawned + " spawn de test" : "")
+                + "). " + ColonyControl.comparison()
+                + (ColonyPlanet.isErekir()
+                    ? " Produis des Elude / Stell / Merui (pas d'Evoke). Le minage reste au joueur / unités-cœur."
+                    : " Produis des Mono, Flare et Dagger : l'IA les prendra.");
+            Log.info("[colony-bridge] deploy IA Java (@)", planet);
+            return r;
+        }
         if(ColonyPlanet.campaignProcessorsBlocked()){
             r.error = "erekir-processeurs-masques";
             r.message = ColonyPlanet.blockedMessage();
@@ -295,11 +324,16 @@ public final class ColonyDeploy{
             r.message = "Pas en partie.";
             return r;
         }
+        if(ColonyLocal.isLocal() && (ColonyControl.autoPrefersJava() || "java".equals(ColonyControl.driver()) || ColonyControl.queen.ticks > 0)){
+            ColonyControl.setEnabled(enabled);
+            r.ok = true;
+            r.message = enabled ? "IA Java réactivée." : "IA Java en pause : les unités sont relâchées.";
+            return r;
+        }
         OrderRequest req = new OrderRequest();
         req.code = enabled ? ColonySchematic.PAUSE_OFF : ColonySchematic.PAUSE_ON;
         req.source = "colony-hud";
         String json = ConfigWriter.apply(req);
-        // ConfigWriter renvoie déjà un JSON. On l'enveloppe avec un message clair.
         boolean ok = json.contains("\"ok\":true") || json.contains("\"ok\": true");
         r.ok = ok;
         r.message = ok
@@ -318,16 +352,22 @@ public final class ColonyDeploy{
                 Log.err("[colony-bridge] unlock @", all[i], t);
             }
         }
-        // Tests seulement : rend les processeurs posables aussi sur une carte Erekir.
+        // v160.8 : plus de hiddenBuildItems. On débloque aussi les unités Erekir/Serpulo de test.
+        UnlockableContent[] extra = {
+            UnitTypes.elude, UnitTypes.stell, UnitTypes.merui, UnitTypes.avert,
+            UnitTypes.mono, UnitTypes.flare, UnitTypes.dagger
+        };
+        for(int i = 0; i < extra.length; i++){
+            try{ extra[i].unlock(); }catch(Throwable ignored){}
+        }
         try{
-            if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.hiddenBuildItems != null){
-                Vars.state.rules.hiddenBuildItems.remove(Items.copper);
-                Vars.state.rules.hiddenBuildItems.remove(Items.lead);
-                Vars.state.rules.hiddenBuildItems.remove(Items.thorium);
-                Vars.state.rules.hiddenBuildItems.remove(Items.titanium);
+            if(Vars.state != null && Vars.state.getPlanet() != null){
+                Blocks.microProcessor.shownPlanets.add(Vars.state.getPlanet());
+                Blocks.memoryCell.shownPlanets.add(Vars.state.getPlanet());
+                Blocks.logicProcessor.shownPlanets.add(Vars.state.getPlanet());
             }
         }catch(Throwable t){
-            Log.err("[colony-bridge] clear hiddenBuildItems", t);
+            Log.err("[colony-bridge] shownPlanets test", t);
         }
         CoreBuild core = core();
         if(core != null && core.items != null){
@@ -345,8 +385,26 @@ public final class ColonyDeploy{
     }
 
     private static boolean testUnlock(){
+        return envFlag("COLONY_TEST_UNLOCK");
+    }
+
+    private static boolean testSpawn(){
+        return envFlag("COLONY_TEST_SPAWN") || envFlag("COLONY_TEST_AI");
+    }
+
+    static boolean forceMlog(){
+        return "mlog".equalsIgnoreCase(deployMode);
+    }
+
+    static String deployMode = "auto";
+
+    static void setDeployMode(String mode){
+        deployMode = mode == null || mode.trim().isEmpty() ? "auto" : mode.trim().toLowerCase();
+    }
+
+    private static boolean envFlag(String key){
         try{
-            String v = System.getenv("COLONY_TEST_UNLOCK");
+            String v = System.getenv(key);
             return v != null && ("1".equals(v.trim()) || "true".equalsIgnoreCase(v.trim()));
         }catch(Exception e){
             return false;
@@ -446,6 +504,11 @@ public final class ColonyDeploy{
         sb.append(",\"planet\":").append(StateSnapshot.quote(ColonyPlanet.name()));
         sb.append(",\"processorsBuildable\":").append(ColonyPlanet.processorsBuildable());
         sb.append(",\"campaignProcessorsBlocked\":").append(ColonyPlanet.campaignProcessorsBlocked());
+        sb.append(",\"local\":").append(ColonyLocal.isLocal());
+        sb.append(",\"driver\":").append(StateSnapshot.quote(ColonyControl.driver()));
+        sb.append(",\"javaActive\":").append(ColonyControl.isActive());
+        sb.append(",\"gameVersion\":").append(StateSnapshot.quote("160.8"));
+        sb.append(",\"java\":").append(ColonyControl.statusJson());
         sb.append("}");
         return sb.toString();
     }

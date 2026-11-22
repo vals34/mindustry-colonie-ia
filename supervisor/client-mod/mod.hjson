@@ -1,11 +1,11 @@
 name: colony-bridge
 displayName: "Colony Bridge"
-description: "Mod client-only (hidden). Bouton Colonie IA (Serpulo et Erekir), panneau d'état, API locale. Aucun contenu ajouté."
+description: "Mod client-only (hidden) pour Mindustry 160.8. Bouton Colonie IA (Serpulo et Erekir), IA Java en solo/hôte, panneau d'état, API locale. Aucun contenu ajouté."
 author: "Val"
-minGameVersion: "146"
+minGameVersion: "160"
 hidden: true
 java: true
 main: "colony.ColonyBridgeMod"
-version: "0.2.0"
+version: "0.3.0"
 # hidden:true is required: Mods.getModStrings() omits hidden mods from ConnectPacket,
 # so a vanilla dedicated server will not kick this client for "Unnecessary mods."

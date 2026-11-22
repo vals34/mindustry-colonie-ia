@@ -12,14 +12,12 @@ import mindustry.world.meta.Env;
 /**
  * Détection Serpulo / Erekir et faisabilité des processeurs.
  *
- * Constat v146 (et v8/v160 inchangé sur ce point) :
- * LogicBlock/MemoryBlock ont envEnabled = Env.any, donc l'environnement
- * « scorching » d'Erekir n'interdit pas le placement. En revanche
- * micro-processor / memory-cell coûtent du cuivre (et du plomb), items
- * masqués sur Erekir (hiddenItems = serpuloItems − erekirItems).
- * environmentBuildable() / isVisibleOn(erekir) sont donc faux en campagne
- * Erekir : la colonie à processeurs n'est pas constructible en vanilla.
- * Elle l'est en partie custom / bac à sable si ces items ne sont pas masqués.
+ * v160.8 : hiddenBuildItems a disparu. environmentBuildable() = isOnPlanet(getPlanet()).
+ * Les items n'ont pas shownPlanets renseigné par défaut (isOnPlanet vrai partout
+ * tant que l'ensemble est vide). Les processeurs peuvent donc être « posables »
+ * au sens API sur une carte Erekir custom. En campagne Erekir, le cuivre et le
+ * plomb ne spawnent pas, l'arbre Erekir ne débloque pas les processeurs :
+ * le chemin mlog reste impraticable. L'IA Java locale est le mode supporté.
  */
 public final class ColonyPlanet{
     public static final int UNKNOWN = -1;
@@ -120,15 +118,22 @@ public final class ColonyPlanet{
             }
         }catch(Throwable ignored){
         }
-        // Items de construction masqués (campagne Erekir : cuivre, plomb, thorium…).
-        if(Vars.state != null && Vars.state.rules != null
-            && Vars.state.rules.hiddenBuildItems != null
-            && !Vars.state.rules.hiddenBuildItems.isEmpty()
-            && block.requirements != null){
-            for(int i = 0; i < block.requirements.length; i++){
-                Item item = block.requirements[i].item;
-                if(Vars.state.rules.hiddenBuildItems.contains(item)) return false;
+        try{
+            if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.isBanned(block)){
+                return false;
             }
+        }catch(Throwable ignored){
+        }
+        // v160.8 : plus de hiddenBuildItems ; un item hors planète rend le bloc injouable.
+        try{
+            Planet planet = Vars.state != null ? Vars.state.getPlanet() : null;
+            if(planet != null && block.requirements != null){
+                for(int i = 0; i < block.requirements.length; i++){
+                    Item item = block.requirements[i].item;
+                    if(item != null && !item.isOnPlanet(planet)) return false;
+                }
+            }
+        }catch(Throwable ignored){
         }
         return true;
     }
@@ -138,30 +143,36 @@ public final class ColonyPlanet{
     }
 
     /**
-     * Campagne Erekir vanilla : les processeurs/cellules exigent cuivre/plomb
-     * (Items.serpuloItems masqués, Planets$2.hiddenItems).
+     * Campagne Erekir vanilla : pas de cuivre/plomb dans le biome ni dans l'arbre,
+     * donc pas de colonie à processeurs. En solo, utiliser l'IA Java.
      */
     public static boolean campaignProcessorsBlocked(){
         if(!isErekir()) return false;
-        if(Vars.state != null && Vars.state.isCampaign() && !processorsBuildable()) return true;
-        // Même hors campagne, si les items Serpulo sont masqués (carte Erekir typique).
+        if(Vars.state != null && Vars.state.isCampaign()){
+            if(!processorsBuildable()) return true;
+            try{
+                if(!Blocks.microProcessor.unlockedNow()) return true;
+            }catch(Throwable ignored){
+                return true;
+            }
+        }
         return !processorsBuildable();
     }
 
     public static boolean copperHidden(){
         try{
-            return Vars.state != null && Vars.state.rules != null
-                && Vars.state.rules.hiddenBuildItems != null
-                && Vars.state.rules.hiddenBuildItems.contains(Items.copper);
-        }catch(Throwable t){
-            return false;
+            Planet p = Vars.state != null ? Vars.state.getPlanet() : null;
+            if(p != null && !Items.copper.isOnPlanet(p)) return true;
+        }catch(Throwable ignored){
         }
+        // En campagne Erekir le cuivre ne fait pas partie de l'économie locale.
+        return isErekir() && Vars.state != null && Vars.state.isCampaign();
     }
 
     public static String blockedMessage(){
-        return "Sur Erekir en campagne (et sur les cartes qui masquent le cuivre et le plomb), "
-            + "les Micro/Logic Processor et les Memory Cells sont injouables : ils coûtent du cuivre "
-            + "et du plomb, ressources Serpulo masquées (arbre Erekir sans ces blocs). "
-            + "Joue la campagne Serpulo, ou une partie custom / bac à sable Erekir avec ces items visibles.";
+        return "Sur Erekir en campagne, les processeurs (cuivre/plomb, arbre Serpulo) "
+            + "ne sont pas une option viable. En partie locale, le bouton Colonie IA "
+            + "active une IA Java directe qui pilote Elude, Stell et Merui "
+            + "(jamais les unités-cœur Evoke/Incite/Emanate).";
     }
 }

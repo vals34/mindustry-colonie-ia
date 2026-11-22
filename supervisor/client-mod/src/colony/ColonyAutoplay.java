@@ -41,6 +41,17 @@ public final class ColonyAutoplay{
             if("1".equals(env("COLONY_TEST_UNLOCK")) || "true".equalsIgnoreCase(env("COLONY_TEST_UNLOCK"))){
                 Core.app.post(ColonyDeploy::unlockForTest);
             }
+            if("1".equals(env("COLONY_TEST_AI")) || "true".equalsIgnoreCase(env("COLONY_TEST_AI"))
+                || "1".equals(env("COLONY_TEST_SPAWN")) || "true".equalsIgnoreCase(env("COLONY_TEST_SPAWN"))){
+                Timer.schedule(() -> Core.app.post(() -> {
+                    try{
+                        ColonyControl.spawnTestUnits();
+                        ColonyControl.activate();
+                    }catch(Throwable t){
+                        Log.err("[colony-bridge] auto IA de test", t);
+                    }
+                }), 2f);
+            }
         });
     }
 
@@ -69,7 +80,7 @@ public final class ColonyAutoplay{
     private static boolean tryCampaign(boolean erekir){
         SectorPreset[] order = erekir
             ? new SectorPreset[]{ SectorPresets.onset, SectorPresets.aegis }
-            : new SectorPreset[]{ SectorPresets.frozenForest, SectorPresets.craters, SectorPresets.groundZero };
+            : new SectorPreset[]{ SectorPresets.frozenForest, SectorPresets.crateredBattleground, SectorPresets.groundZero };
         for(int i = 0; i < order.length; i++){
             SectorPreset p = order[i];
             if(p == null) continue;
@@ -87,9 +98,12 @@ public final class ColonyAutoplay{
     }
 
     private static void startCustomErekir(){
-        Map map = loadInternal("onset");
-        if(map == null) map = loadInternal("aegis");
-        if(map == null) map = loadInternal("caldera-erekir");
+        // v160.8 : loadInternalMap fait tree.get("maps/" + name + ".msav")
+        // donc "erekir/onset" → maps/erekir/onset.msav
+        Map map = loadInternal("erekir/onset");
+        if(map == null) map = loadInternal("erekir/aegis");
+        if(map == null) map = loadInternal("erekir/caldera-erekir");
+        if(map == null) map = loadInternal("onset");
         if(map == null) map = findMap("Onset", "The Onset", "onset", "Aegis", "aegis");
         if(map == null){
             Log.err("[colony-bridge] aucune carte Erekir interne (onset.msav / aegis.msav) pour l'auto-play.");
@@ -100,17 +114,25 @@ public final class ColonyAutoplay{
     }
 
     private static Map loadInternal(String fileStem){
-        try{
-            if(Vars.maps == null) return null;
-            Map m = Vars.maps.loadInternalMap(fileStem);
-            if(m != null){
-                Log.info("[colony-bridge] carte interne chargée : @ (@)", fileStem, m.name());
-            }
-            return m;
-        }catch(Throwable t){
-            Log.err("[colony-bridge] loadInternalMap @", fileStem, t);
-            return null;
+        if(fileStem == null || Vars.maps == null) return null;
+        String stem = fileStem;
+        if(stem.startsWith("maps/")) stem = stem.substring(5);
+        String[] tries = { stem, "erekir/" + stem, "serpulo/" + stem, "default/" + stem };
+        if(stem.startsWith("erekir/") || stem.startsWith("serpulo/") || stem.startsWith("default/")){
+            tries = new String[]{ stem };
         }
+        for(int i = 0; i < tries.length; i++){
+            try{
+                Map m = Vars.maps.loadInternalMap(tries[i]);
+                if(m != null && m.file != null && m.file.exists()){
+                    Log.info("[colony-bridge] carte interne chargée : @ (@)", tries[i], m.name());
+                    return m;
+                }
+            }catch(Throwable ignored){
+            }
+        }
+        Log.info("[colony-bridge] loadInternalMap : pas trouvé (@)", fileStem);
+        return null;
     }
 
     private static Map findMap(String... names){

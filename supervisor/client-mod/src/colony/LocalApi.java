@@ -126,8 +126,20 @@ public class LocalApi{
             send(ex, 405, "{\"ok\":false,\"error\":\"method\"}");
             return;
         }
+        final String body = new String(readAll(ex.getRequestBody()), StandardCharsets.UTF_8);
         try{
-            String json = runOnGameThread(() -> ColonyDeploy.deploy().toJson());
+            String json = runOnGameThread(() -> {
+                String mode = "auto";
+                String b = body == null ? "" : body.toLowerCase().replace(" ", "");
+                if(b.contains("\"mode\":\"mlog\"") || b.contains("\"processors\":true")) mode = "mlog";
+                if(b.contains("\"mode\":\"java\"")) mode = "java";
+                ColonyDeploy.setDeployMode(mode);
+                try{
+                    return ColonyDeploy.deploy().toJson();
+                }finally{
+                    ColonyDeploy.setDeployMode("auto");
+                }
+            });
             send(ex, 200, json);
         }catch(Exception e){
             Log.err("[colony-bridge] /colony/deploy", e);

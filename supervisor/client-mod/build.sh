@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Compile le mod hidden contre le JAR officiel v146 (server-release.jar suffit
+# Compile le mod hidden contre le JAR officiel v160.8 (server-release.jar suffit
 # pour les classes utilisées). Produit colony-bridge.jar, chargeable comme mod.
+# Java 17+ requis (bytecode 160.8).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-MINDUSTRY_JAR="${MINDUSTRY_JAR:-$ROOT/../../test/server-release.jar}"
+MINDUSTRY_JAR="${MINDUSTRY_JAR:-${MINDUSTRY_160:-/tmp/mindustry-160.8/server-release.jar}}"
 OUT="$ROOT/build"
 JAR_OUT="${1:-$ROOT/colony-bridge.jar}"
 
@@ -15,7 +16,7 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/tmp"
 find "$ROOT/src" -name '*.java' > "$OUT/sources.txt"
-javac --release 8 -encoding UTF-8 -cp "$MINDUSTRY_JAR" -d "$OUT/classes" @"$OUT/sources.txt"
+javac --release 17 -encoding UTF-8 -cp "$MINDUSTRY_JAR" -d "$OUT/classes" @"$OUT/sources.txt"
 cp "$ROOT/mod.hjson" "$OUT/classes/mod.hjson"
 # Certains chargeurs cherchent mod.json
 cp "$ROOT/mod.hjson" "$OUT/classes/mod.json"

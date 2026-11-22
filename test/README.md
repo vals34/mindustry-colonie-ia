@@ -85,3 +85,17 @@ Lance le client officiel sous Xvfb, `COLONY_AUTOPLAY=custom` (Serpulo, Maze)
 puis `erekir` (carte interne Onset). Mesure : `/state` inGame, détection de
 planète, `POST /colony/deploy`, apparition des Memory Cells. Compte-rendu dans
 `test/results/campaign-e2e.json`.
+
+
+## Client officiel 160.8 (v0.3.0)
+
+```bash
+# Jars officiels : gh release download v160.8 --repo Anuken/Mindustry
+export DISPLAY=:3
+python3 test/e2e_160.py --client-jar /tmp/mindustry-160.8/Mindustry.jar
+# Cas isolé :
+python3 test/e2e_160.py --client-jar /tmp/mindustry-160.8/Mindustry.jar --only erekir
+```
+
+Résumé dans `test/results/e2e-160.json`. Le harnais JS lit la mémoire v160.8
+(`numberMemory` privé, par réflexion).

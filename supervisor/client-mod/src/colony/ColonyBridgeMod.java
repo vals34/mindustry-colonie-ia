@@ -39,6 +39,7 @@ public class ColonyBridgeMod extends Mod{
             Log.err("[colony-bridge] impossible de démarrer l'API locale", e);
         }
 
+        ColonyControl.init();
         if(Vars.headless){
             Log.info("[colony-bridge] chargé en headless (lecture d'état possible, tileConfig exige un joueur).");
         }else{

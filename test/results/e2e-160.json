@@ -1,0 +1,425 @@
+{
+  "name": "e2e-160",
+  "targetVersion": "160.8",
+  "ok": true,
+  "when": "2026-11-22 16:03:31 +0300",
+  "clientJar": "/tmp/mindustry-160.8/Mindustry.jar",
+  "clientJarExists": true,
+  "serverJar": "/workspace/mindustry/test/server-160.8.jar",
+  "display": ":3",
+  "cases": [
+    {
+      "name": "serpulo-160",
+      "ok": true,
+      "clientPid": 220269,
+      "inGameWaitSec": 6.219,
+      "state": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "planet": "serpulo",
+        "processorsBuildable": true,
+        "map": "Maze",
+        "fog": false,
+        "waves": true,
+        "local": true,
+        "driver": "none",
+        "javaActive": false,
+        "logicUnitControl": true,
+        "logicUnitBuild": true,
+        "error": null
+      },
+      "colony": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "logicPreferred": true,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "waves": true,
+        "attackMode": false,
+        "schematicsAllowed": true,
+        "fog": false,
+        "onlyDepositCore": false,
+        "planet": "serpulo",
+        "processorsBuildable": true,
+        "campaignProcessorsBlocked": false,
+        "local": true,
+        "driver": "java",
+        "javaActive": true,
+        "gameVersion": "160.8",
+        "java": {
+          "local": true,
+          "remoteClient": false,
+          "active": true,
+          "wantActive": true,
+          "driver": "java",
+          "unitsMoved": 12,
+          "queen": {
+            "stance": 0,
+            "stanceName": "expansion",
+            "threat": 0,
+            "threatName": "calme",
+            "needMiners": false,
+            "needCombat": false,
+            "needScouts": true,
+            "contested": false,
+            "paused": false,
+            "planet": 0,
+            "coreHpFrac": 1.0,
+            "stockA": 2000,
+            "stockB": 2000,
+            "stockSi": 2000,
+            "unitsControlled": 16,
+            "stanceChanges": 0,
+            "itemsDelivered": 0,
+            "itemsPerMin": 0.0,
+            "ticks": 120,
+            "pheromones": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "samples": [
+            {
+              "type": "mono",
+              "ctrl": "ColonyMinerAI",
+              "x": 927.4,
+              "y": 733.7,
+              "speed": 1.5,
+              "vel": 0.01,
+              "dstSpawn": -1.0,
+              "flying": true
+            },
+            {
+              "type": "mono",
+              "ctrl": "ColonyMinerAI",
+              "x": 919.6,
+              "y": 733.0,
+              "speed": 1.5,
+              "vel": 0.0,
+              "dstSpawn": -1.0,
+              "flying": true
+            },
+            {
+              "type": "mono",
+              "ctrl": "ColonyMinerAI",
+              "x": 911.6,
+              "y": 733.0,
+              "speed": 1.5,
+              "vel": 0.0,
+              "dstSpawn": -1.0,
+              "flying": true
+            },
+            {
+              "type": "mono",
+              "ctrl": "ColonyMinerAI",
+              "x": 906.7,
+              "y": 725.3,
+              "speed": 1.5,
+              "vel": 0.0,
+              "dstSpawn": -1.0,
+              "flying": true
+            }
+          ],
+          "logicUnitControl": true,
+          "logicUnitBuild": true
+        }
+      },
+      "javaAfterSpawn": {
+        "driver": "java",
+        "active": true,
+        "local": true,
+        "unitsControlled": 16,
+        "unitsMoved": 12,
+        "stance": "expansion",
+        "threat": 0
+      },
+      "deployMlogSec": 0.072,
+      "deployMlog": {
+        "ok": true,
+        "message": "Colonie Serpulo · Logic Processor en construction près du cœur. Coût : 150 Copper, 1010 Lead, 240 Graphite, 150 Thorium, 350 Silicon. Construis aussi une Usine aérienne, quelques Mono et Flare.",
+        "logic": true,
+        "tileX": 115,
+        "tileY": 83,
+        "plans": 6,
+        "queued": true,
+        "needClick": false,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "campaign": false,
+        "driver": "java",
+        "local": true,
+        "javaActive": true,
+        "unitsControlled": 16
+      },
+      "placeWaitSec": 0.476,
+      "memoryAlive": true,
+      "ordersSec": 0.039,
+      "orders": {
+        "ok": true
+      },
+      "ordersEffectSec": 0.041,
+      "configAfter": {
+        "version": 3,
+        "heartbeat": 0,
+        "checksum": 0,
+        "enabled": 1,
+        "thr_cu": 0,
+        "thr_pb": 0,
+        "raid_cu": 0,
+        "raid_si": 0,
+        "raid_ratio": 0,
+        "thr_far": 0,
+        "thr_near": 0,
+        "hyst": 0,
+        "ret_pct": 0,
+        "stance_force": 0,
+        "generation": 0
+      },
+      "javaLate": {
+        "unitsControlled": 16,
+        "unitsMoved": 12,
+        "itemsDelivered": 30,
+        "itemsPerMin": 0.0,
+        "stance": "expansion",
+        "threat": 0,
+        "ticks": 376
+      },
+      "ordersOk": true
+    },
+    {
+      "name": "erekir-160",
+      "ok": true,
+      "clientPid": 220508,
+      "inGameWaitSec": 6.534,
+      "state": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "planet": "erekir",
+        "processorsBuildable": false,
+        "map": "The Onset",
+        "fog": false,
+        "onlyDepositCore": false,
+        "local": true,
+        "driver": "none",
+        "javaActive": false,
+        "error": null
+      },
+      "colonyWaitSec": 2.151,
+      "colony": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "logicPreferred": false,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "waves": true,
+        "attackMode": true,
+        "schematicsAllowed": true,
+        "fog": false,
+        "onlyDepositCore": false,
+        "planet": "erekir",
+        "processorsBuildable": false,
+        "campaignProcessorsBlocked": true,
+        "local": true,
+        "driver": "java",
+        "javaActive": true,
+        "gameVersion": "160.8",
+        "java": {
+          "local": true,
+          "remoteClient": false,
+          "active": true,
+          "wantActive": true,
+          "driver": "java",
+          "unitsMoved": 0,
+          "queen": {
+            "stance": 0,
+            "stanceName": "expansion",
+            "threat": 0,
+            "threatName": "calme",
+            "needMiners": false,
+            "needCombat": false,
+            "needScouts": true,
+            "contested": false,
+            "paused": false,
+            "planet": 1,
+            "coreHpFrac": 1.0,
+            "stockA": 2000,
+            "stockB": 2000,
+            "stockSi": 2000,
+            "unitsControlled": 13,
+            "stanceChanges": 0,
+            "itemsDelivered": 0,
+            "itemsPerMin": 0.0,
+            "ticks": 5,
+            "pheromones": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "samples": [
+            {
+              "type": "elude",
+              "ctrl": "ColonyScoutAI",
+              "x": 2181.2,
+              "y": 856.3,
+              "speed": 1.8,
+              "vel": 1.55,
+              "dstSpawn": 10.8,
+              "flying": false
+            },
+            {
+              "type": "elude",
+              "ctrl": "ColonyScoutAI",
+              "x": 2169.7,
+              "y": 876.0,
+              "speed": 1.8,
+              "vel": 1.55,
+              "dstSpawn": 13.2,
+              "flying": false
+            },
+            {
+              "type": "elude",
+              "ctrl": "ColonyScoutAI",
+              "x": 2163.6,
+              "y": 898.2,
+              "speed": 1.8,
+              "vel": 1.55,
+              "dstSpawn": 10.8,
+              "flying": false
+            },
+            {
+              "type": "elude",
+              "ctrl": "ColonyScoutAI",
+              "x": 2141.4,
+              "y": 867.3,
+              "speed": 1.8,
+              "vel": 1.55,
+              "dstSpawn": 12.0,
+              "flying": false
+            }
+          ],
+          "logicUnitControl": true,
+          "logicUnitBuild": true
+        }
+      },
+      "metrics": {
+        "planet": "erekir",
+        "local": true,
+        "driver": "java",
+        "active": true,
+        "unitsControlled": 13,
+        "unitsMoved": 0,
+        "itemsDelivered": 0,
+        "stance": "expansion",
+        "threat": 0,
+        "ticks": 5,
+        "pheromones": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "samples": [
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2181.2,
+            "y": 856.3,
+            "speed": 1.8,
+            "vel": 1.55,
+            "dstSpawn": 10.8,
+            "flying": false
+          },
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2169.7,
+            "y": 876.0,
+            "speed": 1.8,
+            "vel": 1.55,
+            "dstSpawn": 13.2,
+            "flying": false
+          },
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2163.6,
+            "y": 898.2,
+            "speed": 1.8,
+            "vel": 1.55,
+            "dstSpawn": 10.8,
+            "flying": false
+          },
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2141.4,
+            "y": 867.3,
+            "speed": 1.8,
+            "vel": 1.55,
+            "dstSpawn": 12.0,
+            "flying": false
+          }
+        ]
+      },
+      "metricsLate": {
+        "unitsControlled": 13,
+        "unitsMoved": 10,
+        "itemsDelivered": 0,
+        "stance": "expansion",
+        "threat": 0,
+        "ticks": 467,
+        "samples": [
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2055.7,
+            "y": 856.6,
+            "speed": 1.8,
+            "vel": 0.0,
+            "dstSpawn": -1.0,
+            "flying": false
+          },
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2053.5,
+            "y": 869.6,
+            "speed": 1.8,
+            "vel": 0.0,
+            "dstSpawn": -1.0,
+            "flying": false
+          },
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2200.2,
+            "y": 968.4,
+            "speed": 1.8,
+            "vel": 0.2,
+            "dstSpawn": -1.0,
+            "flying": false
+          },
+          {
+            "type": "elude",
+            "ctrl": "ColonyScoutAI",
+            "x": 2211.8,
+            "y": 711.6,
+            "speed": 1.8,
+            "vel": 0.03,
+            "dstSpawn": -1.0,
+            "flying": false
+          }
+        ]
+      }
+    }
+  ],
+  "xvfbStarted": false
+}

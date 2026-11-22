@@ -130,25 +130,51 @@ public final class ColonyHud{
         if(Vars.state.rules != null && Vars.state.rules.fog){
             top.append(" · brouillard");
         }
-        top.append(insp.logic ? " · Logic" : " · Micro");
+        if(ColonyControl.isActive() || "java".equals(ColonyControl.driver()) && ColonyControl.queen.ticks > 0){
+            top.append(" · IA Java");
+        }else{
+            top.append(insp.logic ? " · Logic" : " · Micro");
+        }
 
         String[] mem = readColonyMemory();
-        if(insp.error != null && "erekir-processeurs-masques".equals(insp.error)){
-            top.append("\nProcesseurs injouables en campagne Erekir vanilla.");
+        if(ColonyControl.isActive() || (ColonyLocal.isLocal() && ColonyControl.queen.unitsControlled > 0)){
+            ColonyQueen q = ColonyControl.queen;
+            top.append("\n").append(q.paused ? "EN PAUSE · " : "")
+                .append("Posture : ").append(q.stanceName())
+                .append(" · menace : ").append(q.threatName())
+                .append(" · ").append(q.unitsControlled).append(" unités");
+        }else if(insp.error != null && "erekir-processeurs-masques".equals(insp.error) && !ColonyLocal.isLocal()){
+            top.append("\nProcesseurs injouables : en solo, l'IA Java prend le relais.");
         }else if(mem != null){
             top.append("\n").append(mem[0]);
-        }else if(!insp.missingUnlocks.isEmpty()){
+        }else if(!insp.missingUnlocks.isEmpty() && !ColonyLocal.isLocal()){
             top.append("\nÀ débloquer : ").append(join(insp.missingUnlocks));
+        }else if(ColonyLocal.isLocal()){
+            top.append("\nPrêt : Poser active l'IA Java en partie locale.");
         }else{
             top.append("\nColonie pas encore posée (ou en construction).");
         }
         status.setText(top.toString());
 
         StringBuilder d = new StringBuilder();
-        if(insp.error != null && "erekir-processeurs-masques".equals(insp.error)){
+        if(ColonyControl.isActive() || ColonyControl.queen.unitsControlled > 0){
+            ColonyQueen q = ColonyControl.queen;
+            d.append("Besoins : ");
+            boolean any = false;
+            if(q.needMiners){ d.append("mineurs"); any = true; }
+            if(q.needCombat){ d.append(any ? " · " : "").append("combat"); any = true; }
+            if(q.needScouts){ d.append(any ? " · " : "").append("éclaireurs"); any = true; }
+            if(!any) d.append("aucun");
+            if(ColonyPlanet.isErekir()){
+                d.append("\nStocks cœur : Be ").append(q.stockA).append("  C ").append(q.stockB).append("  Si ").append(q.stockSi);
+            }else{
+                d.append("\nStocks cœur : Cu ").append(q.stockA).append("  Pb ").append(q.stockB).append("  Si ").append(q.stockSi);
+            }
+            d.append("\n").append(ColonyControl.comparison());
+        }else if(insp.error != null && "erekir-processeurs-masques".equals(insp.error) && !ColonyLocal.isLocal()){
             d.append(ColonyPlanet.blockedMessage());
         }
-        if(mem != null && mem[1].length() > 0){
+        if(mem != null && mem[1].length() > 0 && !ColonyControl.isActive()){
             if(d.length() > 0) d.append('\n');
             d.append(mem[1]);
         }
@@ -176,12 +202,13 @@ public final class ColonyHud{
                 if(b == null || !(b.block instanceof MemoryBlock)) continue;
                 if(!(b instanceof MemoryBlock.MemoryBuild)) continue;
                 MemoryBlock.MemoryBuild mb = (MemoryBlock.MemoryBuild)b;
-                if(mb.memory == null || mb.memory.length < 24) continue;
+                double[] memv = ColonyMemory.snapshot(mb);
+                if(memv == null || memv.length < 24) continue;
                 // cell1 protocole v2 : adresse 0 == 2
-                if(cell1 == null && Math.round(mb.memory[0]) == 2){
-                    cell1 = mb.memory;
-                }else if(cell2 == null && (Math.round(mb.memory[0]) == 3 || Math.round(mb.memory[13]) == 1)){
-                    cell2 = mb.memory;
+                if(cell1 == null && Math.round(memv[0]) == 2){
+                    cell1 = memv;
+                }else if(cell2 == null && (Math.round(memv[0]) == 3 || Math.round(memv[13]) == 1)){
+                    cell2 = memv;
                 }
             }
             if(cell1 != null && cell2 != null) break;

@@ -3,6 +3,7 @@
 **/Mindustry.jar
 **/desktop*.jar
 test/mindustry-*.jar
+test/server-160.8.jar
 
 # Runtime du serveur / client de test
 test/config/
@@ -38,3 +39,4 @@ test/results/*.json
 !test/results/config-*.json
 !test/results/phase4-e2e.json
 !test/results/campaign-e2e.json
+!test/results/e2e-160.json

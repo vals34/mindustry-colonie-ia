@@ -240,17 +240,38 @@ function countUnits(team, type) {
     return n;
 }
 
+// v146 : cell.memory public. v160.8 : numberMemory privé (reflection).
+function memArr(cell) {
+    if (cell == null) return null;
+    if (cell.memory != null) return cell.memory;
+    try {
+        var f = cell.getClass().getDeclaredField("numberMemory");
+        f.setAccessible(true);
+        return f.get(cell);
+    } catch (e) {
+        return null;
+    }
+}
+
 function dumpMemory(cell, max) {
     var arr = [];
-    if (cell == null || cell.memory == null) return arr;
-    var n = Math.min(max, cell.memory.length);
-    for (var i = 0; i < n; i++) arr.push(jsNum(cell.memory[i]));
+    var mem = memArr(cell);
+    if (mem == null) return arr;
+    var n = Math.min(max, mem.length);
+    for (var i = 0; i < n; i++) arr.push(jsNum(mem[i]));
     return arr;
 }
 
 function memGet(cell, i) {
-    if (cell == null || cell.memory == null || i >= cell.memory.length) return 0;
-    return jsNum(cell.memory[i]);
+    var mem = memArr(cell);
+    if (mem == null || i < 0 || i >= mem.length) return 0;
+    return jsNum(mem[i]);
+}
+
+function memSet(cell, i, value) {
+    var mem = memArr(cell);
+    if (mem == null || i < 0 || i >= mem.length) return;
+    mem[i] = jsNum(value);
 }
 
 function procDebug(proc, label) {
@@ -499,14 +520,14 @@ function setupColony(cfg) {
         }
     }
 
-    if (cfg.seedConfig && cell2 != null && cell2.memory != null) {
+    if (cfg.seedConfig && cell2 != null && memArr(cell2) != null) {
         var sc = cfg.seedConfig;
         var addr;
         for (addr in sc) {
             if (!sc.hasOwnProperty || !sc.hasOwnProperty(addr)) continue;
             var ai = parseInt(addr, 10);
-            if (isNaN(ai) || ai < 0 || ai >= cell2.memory.length) continue;
-            cell2.memory[ai] = jsNum(sc[addr]);
+            if (isNaN(ai) || ai < 0) continue;
+            memSet(cell2, ai, sc[addr]);
         }
         // seed appliqué avant notes
     }
@@ -566,8 +587,8 @@ function setupColony(cfg) {
 
     // notes techniques
     var notes = {
-        memoryCapacity: cell == null || cell.memory == null ? 0 : cell.memory.length,
-        memory2Capacity: cell2 == null || cell2.memory == null ? 0 : cell2.memory.length,
+        memoryCapacity: memArr(cell) == null ? 0 : memArr(cell).length,
+        memory2Capacity: memArr(cell2) == null ? 0 : memArr(cell2).length,
         logicProcessorIpt: queen == null ? 0 : queen.block.instructionsPerTick,
         logicProcessorRange: queen == null ? 0 : queen.block.range / 8,
         coreType: core == null ? null : String(core.block.name),

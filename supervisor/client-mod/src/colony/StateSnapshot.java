@@ -43,6 +43,9 @@ public final class StateSnapshot{
         field(sb, "campaign", Vars.state.isCampaign(), false);
         field(sb, "planet", ColonyPlanet.name(), false);
         field(sb, "processorsBuildable", ColonyPlanet.processorsBuildable(), false);
+        field(sb, "local", ColonyLocal.isLocal(), false);
+        field(sb, "driver", ColonyControl.driver(), false);
+        field(sb, "javaActive", ColonyControl.isActive(), false);
         if(Vars.state.map != null && Vars.state.map.name() != null){
             field(sb, "map", Vars.state.map.name(), false);
         }
@@ -52,6 +55,8 @@ public final class StateSnapshot{
             field(sb, "waves", Vars.state.rules.waves, false);
             field(sb, "attackMode", Vars.state.rules.attackMode, false);
             field(sb, "onlyDepositCore", Vars.state.rules.onlyDepositCore, false);
+            field(sb, "logicUnitControl", Vars.state.rules.logicUnitControl, false);
+            field(sb, "logicUnitBuild", Vars.state.rules.logicUnitBuild, false);
         }
 
         Team team = team();
@@ -218,14 +223,15 @@ public final class StateSnapshot{
             field(sb, "y", b.tile.y, false);
             field(sb, "block", b.block != null ? b.block.name : "memory-cell", false);
             sb.append(",\"values\":[");
-            if(mem.memory != null){
-                int n = Math.min(mem.memory.length, 64);
+            double[] values = ColonyMemory.snapshot(mem);
+            if(values != null){
+                int n = Math.min(values.length, 64);
                 for(int i = 0; i < n; i++){
                     if(i > 0) sb.append(',');
-                    sb.append(num(mem.memory[i]));
+                    sb.append(num(values[i]));
                 }
-                if(cell1 == null) cell1 = mem.memory;
-                else if(cell2 == null) cell2 = mem.memory;
+                if(cell1 == null) cell1 = values;
+                else if(cell2 == null) cell2 = values;
             }
             sb.append("]}");
         }
