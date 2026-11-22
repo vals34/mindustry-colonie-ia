@@ -41,6 +41,10 @@ public class ColonyBridgeMod extends Mod{
 
         if(Vars.headless){
             Log.info("[colony-bridge] chargé en headless (lecture d'état possible, tileConfig exige un joueur).");
+        }else{
+            ColonyHud.init();
+            ColonyAutoplay.schedule();
+            Events.on(EventType.ClientLoadEvent.class, e -> Core.app.post(ColonySchematic::registerInMenu));
         }
 
         Events.on(EventType.ClientLoadEvent.class, e -> scheduleAutoConnect(1.5f));

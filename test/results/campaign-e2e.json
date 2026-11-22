@@ -1,0 +1,121 @@
+{
+  "name": "campaign-e2e",
+  "ok": true,
+  "when": "2026-11-22 14:54:57 +0300",
+  "clientJar": "/tmp/mindustry-official/Mindustry.jar",
+  "clientJarExists": true,
+  "cases": [
+    {
+      "name": "serpulo-sandbox",
+      "autoplay": "custom",
+      "unlock": true,
+      "ok": true,
+      "clientPid": 201432,
+      "inGameWaitSec": 5.811,
+      "state": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "planet": "serpulo",
+        "processorsBuildable": true,
+        "map": "Maze",
+        "fog": false,
+        "waves": true,
+        "attackMode": false,
+        "onlyDepositCore": false,
+        "error": null
+      },
+      "colony": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "logicPreferred": true,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "waves": true,
+        "attackMode": false,
+        "schematicsAllowed": true,
+        "fog": false,
+        "onlyDepositCore": false,
+        "planet": "serpulo",
+        "processorsBuildable": true,
+        "campaignProcessorsBlocked": false
+      },
+      "deploySec": 0.071,
+      "deploy": {
+        "ok": true,
+        "message": "Colonie Serpulo · Logic Processor en construction près du cœur. Coût : 150 Copper, 1010 Lead, 240 Graphite, 150 Thorium, 350 Silicon. Construis aussi une Usine aérienne, quelques Mono et Flare.",
+        "logic": true,
+        "tileX": 115,
+        "tileY": 83,
+        "plans": 6,
+        "queued": true,
+        "needClick": false,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "campaign": false
+      },
+      "placeWaitSec": 0.053,
+      "memoryAfter": {
+        "count": 2
+      }
+    },
+    {
+      "name": "erekir-sandbox-unlock",
+      "autoplay": "erekir",
+      "unlock": true,
+      "ok": true,
+      "clientPid": 201558,
+      "inGameWaitSec": 5.722,
+      "state": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "planet": "erekir",
+        "processorsBuildable": false,
+        "map": "Onset",
+        "fog": false,
+        "waves": true,
+        "attackMode": true,
+        "onlyDepositCore": false,
+        "error": null
+      },
+      "colony": {
+        "ok": true,
+        "inGame": true,
+        "campaign": false,
+        "logicPreferred": true,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "waves": true,
+        "attackMode": true,
+        "schematicsAllowed": true,
+        "fog": false,
+        "onlyDepositCore": false,
+        "planet": "erekir",
+        "processorsBuildable": true,
+        "campaignProcessorsBlocked": false
+      },
+      "deploySec": 0.057,
+      "deploy": {
+        "ok": true,
+        "message": "Colonie Erekir · Logic Processor en construction près du cœur. Coût : 150 Copper, 1010 Lead, 240 Graphite, 150 Thorium, 350 Silicon. L'unité-cœur (Evoke) construira. Ne lie pas Evoke : les scripts pilotent Elude et Stell uniquement. Le minage reste au joueur / Plasma Bore.",
+        "logic": true,
+        "tileX": 267,
+        "tileY": 105,
+        "plans": 6,
+        "queued": true,
+        "needClick": false,
+        "missingUnlocks": [],
+        "missingItems": [],
+        "campaign": false
+      },
+      "placeWaitSec": 0.053,
+      "memoryAfter": {
+        "count": 2
+      }
+    }
+  ],
+  "xvfbStarted": false,
+  "display": ":3"
+}

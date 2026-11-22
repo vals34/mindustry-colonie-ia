@@ -37,3 +37,4 @@ test/results/*.json
 !test/results/index-supervisor.json
 !test/results/config-*.json
 !test/results/phase4-e2e.json
+!test/results/campaign-e2e.json

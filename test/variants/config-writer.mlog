@@ -20,13 +20,13 @@ set v 20
 write v cell2 10
 set v 0
 write v cell2 11
-set v 100
+set v 75
 write v cell2 12
-set v -1
+set v 1
 write v cell2 14
-set v 0
+set v 1
 write v cell2 15
-set v 4820
+set v 4795
 write v cell2 2
 set v @tick
 write v cell2 1

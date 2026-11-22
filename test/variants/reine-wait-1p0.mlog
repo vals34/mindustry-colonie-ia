@@ -1,6 +1,10 @@
-# Reine / cerveau de la colonie — protocole v2 (PvP FFA) + lecture config v3
+# Reine / cerveau de la colonie — protocole v2 + config v3, Serpulo et Erekir
 # Liens requis : cell1. Optionnel : cell2 (consignes du superviseur).
 # Si possible : un coeur et PLUSIEURS tourelles autour de la base.
+# Detection planete via le type de coeur. Jamais de ubind des unites-coeur Erekir
+# (evoke / incite / emanate). cell1[27] = 0 Serpulo, 1 Erekir.
+# Sur Erekir : stocks 19-21 = beryllium / graphite / silicium, pas de mineurs Mono.
+# Campagne : vague imminente (@waveNumber, @waveTime) -> defense.
 # Chaque tourelle ne renvoie qu'une cible par radar : plusieurs liens = plusieurs directions.
 # Ecrit les besoins, la posture, et des pheromones N/E/S/O dans la cellule.
 # Ne pilote pas d'unite en permanence : unbind apres un scan.
@@ -80,9 +84,41 @@ set stanceForce -1
 useDefaults:
 cfgDone:
 
+# Pause locale (cell2[13] = 1), independante du superviseur : relacher les unites
+# et couper les besoins. Sert au bouton Activer/Desactiver du mod.
+read paused cell2 13
+jump notPaused notEqual paused 1
+ubind @mono
+ucontrol unbind 0 0 0 0 0
+ubind @flare
+ucontrol unbind 0 0 0 0 0
+ubind @poly
+ucontrol unbind 0 0 0 0 0
+ubind @elude
+ucontrol unbind 0 0 0 0 0
+ubind @stell
+ucontrol unbind 0 0 0 0 0
+ubind @merui
+ucontrol unbind 0 0 0 0 0
+ubind @avert
+ucontrol unbind 0 0 0 0 0
+set stance 0
+set z 0
+write stance cell1 23
+write z cell1 4
+write z cell1 5
+write z cell1 6
+write z cell1 7
+write z cell1 8
+write z cell1 9
+end
+notPaused:
+
 # --- 1. Trouver un coeur parmi les batiments lies ---
 set i 0
 set core 0
+set planet 0
+write planet cell1 27
 findCore:
 jump coreDone greaterThanEq i @links
 getlink block i
@@ -90,6 +126,9 @@ sensor typ block @type
 jump foundCore equal typ @core-shard
 jump foundCore equal typ @core-foundation
 jump foundCore equal typ @core-nucleus
+jump foundCore equal typ @core-bastion
+jump foundCore equal typ @core-citadel
+jump foundCore equal typ @core-acropolis
 op add i i 1
 jump findCore always 0 0
 foundCore:
@@ -104,8 +143,20 @@ ucontrol unbind 0 0 0 0 0
 jump afterLocate always 0 0
 tryFlare:
 ubind @flare
-jump afterLocate equal @unit 0
+jump tryElude equal @unit 0
 ulocate building core false @copper coreX coreY found core
+ucontrol unbind 0 0 0 0 0
+jump afterLocate always 0 0
+tryElude:
+ubind @elude
+jump tryStell equal @unit 0
+ulocate building core false @beryllium coreX coreY found core
+ucontrol unbind 0 0 0 0 0
+jump afterLocate always 0 0
+tryStell:
+ubind @stell
+jump afterLocate equal @unit 0
+ulocate building core false @beryllium coreX coreY found core
 ucontrol unbind 0 0 0 0 0
 afterLocate:
 jump stocksDone equal core 0
@@ -117,20 +168,41 @@ sensor coreY core @y
 stocksFromCore:
 write coreX cell1 15
 write coreY cell1 16
+# Planete : type de coeur Erekir, sinon Serpulo (0). Ecrit en cell1[27].
+set planet 0
+sensor typ core @type
+jump setErekir equal typ @core-bastion
+jump setErekir equal typ @core-citadel
+jump setErekir equal typ @core-acropolis
+jump planetDone always 0 0
+setErekir:
+set planet 1
+planetDone:
+write planet cell1 27
+jump stocksErekir equal planet 1
 sensor copper core @copper
 sensor lead core @lead
 sensor silicon core @silicon
+jump stocksWrite always 0 0
+stocksErekir:
+sensor copper core @beryllium
+sensor lead core @graphite
+sensor silicon core @silicon
+stocksWrite:
 write copper cell1 19
 write lead cell1 20
 write silicon cell1 21
 stocksDone:
 
 set orePref 0
+jump skipOrePref equal planet 1
 jump oreCopper lessThanEq copper lead
 set orePref 1
 oreCopper:
+skipOrePref:
 write orePref cell1 14
 
+jump skipOre equal planet 1
 ubind @mono
 jump skipOre equal @unit 0
 jump locLead equal orePref 1
@@ -201,7 +273,16 @@ jump scanLinks always 0 0
 
 scanUnits:
 ubind @flare
+jump scanElude equal @unit 0
+jump scanRadar always 0 0
+scanElude:
+ubind @elude
+jump scanStell equal @unit 0
+jump scanRadar always 0 0
+scanStell:
+ubind @stell
 jump scanDone equal @unit 0
+scanRadar:
 uradar enemy any any distance 0 1 target
 op add ret @counter 1
 jump process notEqual target 0
@@ -233,8 +314,12 @@ write wLvl cell1 39
 write wX cell1 40
 write wY cell1 41
 
-# --- 3. Posture FFA : ne pas degarnir, laisser les rivaux s'affaiblir ---
+# --- 3. Posture : FFA, defense de vagues, attaque de bases ---
 # 0 expansion  1 defense  2 raid opportuniste (cible la plus faible)
+# Defense de vagues : le radar (threat>=2) declenche la defense quand les
+# ennemis sont visibles. (@waveTime n'est pas fiable si waves=false : il
+# reste parfois un timer residuel, ce qui fausserait la posture.)
+# Secteur d'attaque : raid si une cible faible existe et stocks suffisants.
 set stance 0
 jump maybeRaid lessThan threat 2
 set stance 1
@@ -256,6 +341,7 @@ write stance cell1 23
 
 # --- 4. Allocation des besoins selon la posture ---
 set needMiners 0
+jump minersKeep equal planet 1
 jump minersOn lessThan copper thrCu
 jump minersChkLead greaterThanEq lead thrPb
 minersOn:

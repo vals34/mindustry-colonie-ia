@@ -19,6 +19,10 @@ javac --release 8 -encoding UTF-8 -cp "$MINDUSTRY_JAR" -d "$OUT/classes" @"$OUT/
 cp "$ROOT/mod.hjson" "$OUT/classes/mod.hjson"
 # Certains chargeurs cherchent mod.json
 cp "$ROOT/mod.hjson" "$OUT/classes/mod.json"
+# Scripts mlog embarqués (schéma de campagne construit à l'exécution)
+PROJ="$(cd "$ROOT/../.." && pwd)"
+mkdir -p "$OUT/classes/mlog"
+cp -f "$PROJ/reine-cerveau.mlog" "$PROJ/mineurs-mono.mlog" "$PROJ/essaim-flare.mlog"       "$PROJ/essaim-elude.mlog" "$PROJ/essaim-stell.mlog" "$OUT/classes/mlog/"
 jar cf "$JAR_OUT" -C "$OUT/classes" .
 DIST="$(cd "$ROOT/../.." && pwd)/dist"
 mkdir -p "$DIST"

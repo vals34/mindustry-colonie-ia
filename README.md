@@ -1,11 +1,22 @@
-# Colonie autonome Mindustry (PvP FFA)
+# Colonie autonome Mindustry
 
-Reine et ouvriers en **mlog** (protocole v2), plus un **pont client-only** pour
-ajuster les consignes depuis un superviseur (état JSON, pas de captures
-d'écran). Objectif : rejoindre un serveur vanilla **existant** comme un simple
-joueur, sans plugin côté serveur.
+Reine et ouvriers en **mlog**, plus un **mod client-only** avec un bouton
+**Colonie IA**. Tu peux jouer **hors ligne**, en campagne, sans superviseur
+et sans plugin serveur.
 
-Prototype mesuré sur le serveur officiel **Mindustry 7 / build 146**.
+**Pour jouer tout de suite** : lis [GUIDE-JOUEUR.md](GUIDE-JOUEUR.md)
+(installation en 5 étapes, déblocages Serpulo, limites Erekir).
+
+- **Serpulo, campagne vanilla** : c’est le mode prévu. Pose la colonie d’un
+  clic dès que le Micro Processor et la Memory Cell sont débloqués.
+- **Erekir, campagne vanilla** : les processeurs et Memory Cells coûtent du
+  cuivre et du plomb, ressources masquées sur cette planète. Le bouton
+  l’explique. Le schéma Erekir (essaims Elude / Stell, jamais d’unité-cœur)
+  fonctionne en partie custom / bac à sable.
+- **Serveurs vanilla existants** : le mod reste `hidden:true`, sans nouveau
+  contenu. Superviseur Python / LLM **optionnel**.
+
+Prototype mesuré sur le serveur et le client officiels **Mindustry 7 / build 146**.
 
 ## Architecture
 
@@ -36,9 +47,11 @@ s'appellerait `cell1`).
 
 | Chemin | Rôle |
 |--------|------|
-| `reine-cerveau.mlog` | Reine (288 instructions compilées en v146) |
-| `mineurs-mono.mlog` | Mineurs Mono (53 instructions) |
-| `essaim-flare.mlog` | Essaim Flare (70 instructions) |
+| `reine-cerveau.mlog` | Reine (351 instructions compilées en v146, Serpulo et Erekir) |
+| `mineurs-mono.mlog` | Mineurs Mono (Serpulo) |
+| `essaim-flare.mlog` | Essaim Flare (Serpulo) |
+| `essaim-elude.mlog` / `essaim-stell.mlog` | Essaims Erekir (jamais evok/incite/emanate) |
+| `GUIDE-JOUEUR.md` | Guide joueur, campagne hors ligne |
 | `memoire.txt` | Carte de `cell1` (v2) et `cell2` (v3) |
 | `schema-colonie-banc.base64` | Schéma du banc (à coller in-game) |
 | `supervisor/PROTOCOL.md` | Protocole `cell2` en détail |
@@ -58,8 +71,10 @@ s'appellerait `cell1`).
 3. Relancer le client officiel, **build 146** pour rester compatible avec un
    serveur v7. Un client « custom » est en général refusé par un dédié
    (`allowCustomClients` vaut faux).
-4. Une fois en partie, l'API écoute uniquement `http://127.0.0.1:8742`
-   (`GET /health`, `GET /state`, `POST /orders`). Port surchargeable avec
+4. Une fois en partie, le bouton **Colonie IA** apparaît en haut à gauche
+   (poser le schéma, pause, état). L'API locale reste disponible sur
+   `http://127.0.0.1:8742` (`GET /health`, `GET /state`, `GET /colony`,
+   `POST /colony/deploy`, `POST /orders`). Port surchargeable avec
    `COLONY_API_PORT`.
 
 Ne pas publier ce jar comme un mod de contenu, et ne pas retirer `hidden: true`.

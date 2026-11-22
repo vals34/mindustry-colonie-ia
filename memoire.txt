@@ -61,8 +61,15 @@ l'écrivain. Carte complète : supervisor/PROTOCOL.md.
 9–10     distances menace 2 / 3 (défaut 40 / 20)
 11       hystérésis (lu, pas encore appliqué par la reine)
 12       retour mineur, % de la capacité (défaut 100)
+13       pause colonie (1 = relâche les unités, bouton Activer/Désactiver)
 14       forçage de posture : -1 auto, 0/1/2
 15       génération / séquence
 
 Si version ≠ 3, checksum faux, flag inactif, ou battement plus vieux que
 3600 ticks (60 s), la reine ignore `cell2` et reprend 500 / 400 / 200 / 60.
+
+
+## Planète (reine v2, cell1)
+- 27 : planète (0 Serpulo, 1 Erekir). Détection par type de cœur (shard/foundation/nucleus vs bastion/citadel/acropolis).
+- 19-21 : stocks du cœur. Serpulo = cuivre / plomb / silicium. Erekir = béryllium / graphite / silicium.
+- Sur Erekir, needMiners (4) reste à 0 : pas de Mono, minage par le joueur / Plasma Bore / unité-cœur. Les scripts ne font jamais ubind @evoke/@incite/@emanate.

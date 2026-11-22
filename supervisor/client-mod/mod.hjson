@@ -1,11 +1,11 @@
 name: colony-bridge
 displayName: "Colony Bridge"
-description: "Client-only hidden mod. Exposes a localhost JSON API for the colony supervisor. Adds no content."
+description: "Mod client-only (hidden). Bouton Colonie IA (Serpulo et Erekir), panneau d'état, API locale. Aucun contenu ajouté."
 author: "Val"
 minGameVersion: "146"
 hidden: true
 java: true
 main: "colony.ColonyBridgeMod"
-version: "0.1.0"
+version: "0.2.0"
 # hidden:true is required: Mods.getModStrings() omits hidden mods from ConnectPacket,
 # so a vanilla dedicated server will not kick this client for "Unnecessary mods."

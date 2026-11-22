@@ -40,12 +40,18 @@ public final class StateSnapshot{
         field(sb, "inGame", true, false);
         field(sb, "tick", Vars.state.tick, false);
         field(sb, "wave", Vars.state.wave, false);
+        field(sb, "campaign", Vars.state.isCampaign(), false);
+        field(sb, "planet", ColonyPlanet.name(), false);
+        field(sb, "processorsBuildable", ColonyPlanet.processorsBuildable(), false);
         if(Vars.state.map != null && Vars.state.map.name() != null){
             field(sb, "map", Vars.state.map.name(), false);
         }
         if(Vars.state.rules != null){
             field(sb, "fog", Vars.state.rules.fog, false);
             field(sb, "pvp", Vars.state.rules.pvp, false);
+            field(sb, "waves", Vars.state.rules.waves, false);
+            field(sb, "attackMode", Vars.state.rules.attackMode, false);
+            field(sb, "onlyDepositCore", Vars.state.rules.onlyDepositCore, false);
         }
 
         Team team = team();

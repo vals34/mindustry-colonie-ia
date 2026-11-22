@@ -22,7 +22,7 @@ Capacité : 64 cases. Version magique : **3**.
 | 10 | distance entrée menace 3 | 20 | 1–200, typiquement ≤ 9 |
 | 11 | hystérésis (ticks) — lu, pas encore appliqué par la reine v2 | 0 | 0–3600 |
 | 12 | retour mineur (% de la capacité) | 100 | 1–100 |
-| 13 | réservé | 0 | |
+| 13 | pause colonie (bouton Activer/Désactiver) | 0 | 0 = marche, 1 = relâche les unités |
 | 14 | forçage de posture : -1 auto, 0 exp., 1 déf., 2 raid | -1 | -1, 0, 1 ou 2 |
 | 15 | génération / séquence (diagnostique) | 0 | |
 | 16–63 | réservés | 0 | |

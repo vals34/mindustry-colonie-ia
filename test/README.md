@@ -74,3 +74,14 @@ Le script démarre le serveur headless (monde colonie, port 6567), lance le
 client graphique avec le mod hidden, attend `GET /state` (`inGame` vrai),
 envoie `POST /orders` et vérifie `cell2` + la posture de la reine. Résumé
 dans `test/results/phase4-e2e.json`.
+
+## Campagne / solo (les deux planètes)
+
+```bash
+DISPLAY=:3 python3 test/campaign_e2e.py --client-jar /chemin/vers/Mindustry.jar
+```
+
+Lance le client officiel sous Xvfb, `COLONY_AUTOPLAY=custom` (Serpulo, Maze)
+puis `erekir` (carte interne Onset). Mesure : `/state` inGame, détection de
+planète, `POST /colony/deploy`, apparition des Memory Cells. Compte-rendu dans
+`test/results/campaign-e2e.json`.
