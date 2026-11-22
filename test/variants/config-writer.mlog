@@ -1,0 +1,33 @@
+# colony-config-writer
+# genere par le superviseur — ne pas editer a la main
+set v 3
+write v cell2 0
+set v 1
+write v cell2 3
+set v 2000
+write v cell2 4
+set v 2000
+write v cell2 5
+set v 400
+write v cell2 6
+set v 200
+write v cell2 7
+set v 60
+write v cell2 8
+set v 40
+write v cell2 9
+set v 20
+write v cell2 10
+set v 0
+write v cell2 11
+set v 75
+write v cell2 12
+set v 1
+write v cell2 14
+set v 1
+write v cell2 15
+set v 4795
+write v cell2 2
+set v @tick
+write v cell2 1
+end

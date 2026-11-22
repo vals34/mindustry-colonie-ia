@@ -1,0 +1,38 @@
+# Jars officiels du jeu (à télécharger depuis Anuken/Mindustry, pas dans le dépôt)
+**/server-release.jar
+**/Mindustry.jar
+**/desktop*.jar
+test/mindustry-*.jar
+
+# Runtime du serveur / client de test
+test/config/
+test/results/*.console.log
+test/results/current.*
+test/js/current_config.json
+*.log
+
+# Builds locaux
+__pycache__/
+*.py[cod]
+supervisor/client-mod/build/
+*.class
+
+# Secrets et clés (jamais commiter une vraie valeur)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+
+# OS / IDE
+.DS_Store
+.idea/
+*.swp
+
+# Doublon du jar (la copie publiée est dist/colony-bridge.jar)
+supervisor/client-mod/colony-bridge.jar
+
+# Séries brutes du banc (volumineuses). On garde les index et les tests cell2.
+test/results/*.json
+!test/results/index-supervisor.json
+!test/results/config-*.json

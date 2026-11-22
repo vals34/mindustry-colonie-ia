@@ -1,0 +1,97 @@
+# Essaim Flare — PvP FFA (protocole v2)
+# Liens requis : cell1 (meme cellule que la reine)
+# - Combat local si un ennemi est tout pres (ne pas se faire abattre en ignorant)
+# - Posture 1 (defense) : tout le monde intercepte la menace la plus proche du coeur
+# - Posture 2 (raid) : la garde reste pres du coeur, les autres chassent le plus faible
+# - Posture 0 (expansion) : filon conteste, sinon eclairage — on ne degarnit pas la base
+
+read threat cell1 1
+read defX cell1 2
+read defY cell1 3
+read needAtk cell1 7
+read needScout cell1 8
+read atkX cell1 10
+read atkY cell1 11
+read oreX cell1 12
+read oreY cell1 13
+read coreX cell1 15
+read coreY cell1 16
+read stance cell1 23
+read contested cell1 24
+
+ubind @flare
+jump skip equal @unit 0
+sensor dead @unit @dead
+jump skip equal dead 1
+sensor ctrl @unit @controlled
+jump skip equal ctrl @ctrlPlayer
+
+sensor ux @unit @x
+sensor uy @unit @y
+op sub dx ux coreX
+op sub dy uy coreY
+op len home dx dy
+
+# Ennemi local tout proche : engager, quelle que soit la posture
+uradar enemy any any distance 0 1 enemy
+jump noLocal equal enemy 0
+sensor ex enemy @x
+sensor ey enemy @y
+op sub dx ex ux
+op sub dy ey uy
+op len ld dx dy
+jump noLocal greaterThan ld 20
+ucontrol flag 4 0 0 0 0
+ucontrol approach ex ey 10 0 0
+ucontrol targetp enemy 1 0 0 0
+end
+
+noLocal:
+jump defend equal stance 1
+jump raid equal stance 2
+
+# Expansion : tenir un filon conteste, sinon eclairer sans tout envoyer au loin
+jump contest equal contested 1
+jump goScout equal needScout 1
+ucontrol flag 5 0 0 0 0
+ucontrol approach coreX coreY 25 0 0
+end
+
+defend:
+op add sum defX defY
+jump holdHome equal sum 0
+ucontrol flag 4 0 0 0 0
+ucontrol approach defX defY 12 0 0
+ucontrol target defX defY 1 0 0
+end
+
+raid:
+# Ne pas degarnir : les Flare encore pres du coeur restent en garde
+jump defend lessThan home 30
+jump defend notEqual needAtk 1
+op add sum atkX atkY
+jump defend equal sum 0
+ucontrol flag 4 0 0 0 0
+ucontrol approach atkX atkY 12 0 0
+ucontrol target atkX atkY 1 0 0
+end
+
+contest:
+op add sum oreX oreY
+jump goScout equal sum 0
+ucontrol flag 4 0 0 0 0
+ucontrol approach oreX oreY 12 0 0
+end
+
+goScout:
+op add sum atkX atkY
+jump holdHome equal sum 0
+ucontrol flag 5 0 0 0 0
+ucontrol approach atkX atkY 24 0 0
+end
+
+holdHome:
+ucontrol flag 5 0 0 0 0
+ucontrol approach coreX coreY 25 0 0
+skip:
+end

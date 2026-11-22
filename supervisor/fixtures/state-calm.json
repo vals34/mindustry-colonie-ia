@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "core": {
+    "health": 4000,
+    "maxHealth": 4000,
+    "copper": 800,
+    "lead": 800,
+    "silicon": 400
+  },
+  "stocks": {
+    "copper": 800,
+    "lead": 800,
+    "silicon": 400
+  },
+  "colony": {
+    "threat": 0,
+    "nearestDist": 999,
+    "bestRatio": 40,
+    "contacts": 1
+  },
+  "threats": {
+    "level": 0
+  }
+}

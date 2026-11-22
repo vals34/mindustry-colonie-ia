@@ -1,0 +1,132 @@
+# Colonie autonome Mindustry (PvP FFA)
+
+Reine et ouvriers en **mlog** (protocole v2), plus un **pont client-only** pour
+ajuster les consignes depuis un superviseur (état JSON, pas de captures
+d'écran). Objectif : rejoindre un serveur vanilla **existant** comme un simple
+joueur, sans plugin côté serveur.
+
+Prototype mesuré sur le serveur officiel **Mindustry 7 / build 146**.
+
+## Architecture
+
+```
+Serveur vanilla (aucun plugin)
+        │  snapshots (unités visibles, cœurs)
+        ▼
+Client officiel + mod hidden « colony-bridge »
+        │  GET /state   POST /orders   (127.0.0.1 seulement)
+        ▼
+Superviseur Python (règles déterministes ; LLM optionnel, jamais appelé sans clé)
+        │  reconfigure un Micro Processor écrivain (Call.tileConfig)
+        ▼
+cell2 (consignes v3, checksum, battement @tick)
+        │  read
+        ▼
+Reine mlog  →  cell1 (état colonie)  →  ouvriers (mineurs, essaim)
+```
+
+Sans superviseur, ou si `cell2` est absente / périmée / corrompue, la reine
+reprend toute seule les défauts 500 / 400 / 200 / 60 / 100 %.
+
+Les noms `cell1` et `cell2` sont locaux à chaque processeur : lier **d'abord**
+la cellule d'état, **puis** la cellule de config (sinon l'unique cellule liée
+s'appellerait `cell1`).
+
+## Fichiers
+
+| Chemin | Rôle |
+|--------|------|
+| `reine-cerveau.mlog` | Reine (288 instructions compilées en v146) |
+| `mineurs-mono.mlog` | Mineurs Mono (53 instructions) |
+| `essaim-flare.mlog` | Essaim Flare (70 instructions) |
+| `memoire.txt` | Carte de `cell1` (v2) et `cell2` (v3) |
+| `schema-colonie-banc.base64` | Schéma du banc (à coller in-game) |
+| `supervisor/PROTOCOL.md` | Protocole `cell2` en détail |
+| `supervisor/supervisor.py` | Superviseur |
+| `supervisor/client-mod/` | Sources Java du mod hidden |
+| `dist/colony-bridge.jar` | Mod compilé, à mettre dans les mods du *client* |
+| `test/` | Banc headless (le jar officiel du serveur n'est pas dans le dépôt) |
+
+## Installation du mod client (hidden)
+
+1. Le fichier `dist/colony-bridge.jar` contient déjà `hidden: true` et n'ajoute
+   aucun contenu. Les serveurs vanilla ne le voient pas dans la liste de mods
+   envoyée à la connexion (`ConnectPacket`).
+2. Copier ce jar dans le dossier **mods du client** (pas du serveur), par
+   exemple `config/mods/colony-bridge.jar` à côté de votre installation, ou le
+   dossier mods Steam / Itch de Mindustry.
+3. Relancer le client officiel, **build 146** pour rester compatible avec un
+   serveur v7. Un client « custom » est en général refusé par un dédié
+   (`allowCustomClients` vaut faux).
+4. Une fois en partie, l'API écoute uniquement `http://127.0.0.1:8742`
+   (`GET /health`, `GET /state`, `POST /orders`). Port surchargeable avec
+   `COLONY_API_PORT`.
+
+Ne pas publier ce jar comme un mod de contenu, et ne pas retirer `hidden: true`.
+
+Pour recompiler (jar officiel v146 en `MINDUSTRY_JAR` ou
+`test/server-release.jar`) :
+
+```bash
+# Télécharger le jar officiel une fois :
+# gh release download v146 --repo Anuken/Mindustry --pattern server-release.jar --dir test
+export MINDUSTRY_JAR=test/server-release.jar
+bash supervisor/client-mod/build.sh
+```
+
+## Placement in-game
+
+- `cell1` (état) et `cell2` (consignes), Memory Cell, 64 cases.
+- Processeur **reine** (Logic) : lié à `cell1`, `cell2`, le cœur, et plusieurs
+  tourelles autour de la base.
+- Processeurs **mineurs** et **essaim** : liés à `cell1` puis `cell2`.
+- Un **Micro Processor écrivain**, dont le code commence par
+  `# colony-config-writer`, lié lui aussi à `cell1` puis `cell2` (il n'écrit
+  que `cell2`). C'est lui que le superviseur reconfigure, jamais la reine.
+
+Le schéma `schema-colonie-banc.base64` est une ébauche du banc (Power Source
+sandbox à retirer hors bac à sable). Il faudra y ajouter `cell2` et l'écrivain
+si vous partez de cette base.
+
+## Lancer le superviseur
+
+```bash
+# Sans partie : démo sur un fichier d'état (aucun appel réseau LLM)
+python3 supervisor/supervisor.py --state-file supervisor/fixtures/state-calm.json
+
+# Client en jeu, API locale déjà lancée par le mod :
+python3 supervisor/supervisor.py --api http://127.0.0.1:8742
+# Dry-run par défaut (affiche le mlog écrivain). Pour l'envoyer :
+# python3 supervisor/supervisor.py --api http://127.0.0.1:8742 --apply
+```
+
+Clé éventuelle : `COLONY_LLM_API_KEY` (ou `OPENAI_API_KEY`). Même présente, ce
+prototype n'appelle pas un fournisseur : l'interface est un point d'extension.
+Garde-fous : bornes du protocole, pas de raid si le cœur est en danger, au plus
+une écriture toutes les 5 s (anti-spam vanilla : 25 interactions / 6 s),
+patches mlog refusés au-delà de 1000 instructions.
+
+## Tests
+
+```bash
+# Protocole et politique déterministe
+python3 -m unittest discover -s supervisor/tests -v
+
+# Reine + cell2 sur le serveur officiel headless (placer server-release.jar dans test/)
+python3 test/run_tests.py --supervisor
+```
+
+## Règles serveurs à connaître
+
+- v8+ : si `logicUnitControl` est coupé, plus aucun script ne pilote d'unité.
+- `logicUnitBuild` est souvent faux sur un dédié ; ces scripts n'utilisent pas
+  `ucontrol build`.
+- Ne pas spammer les configures : les plugins d'administration (ex. Fish)
+  journalisent souvent `tileConfig` même si le mod hidden est invisible à la
+  connexion.
+
+## Licence des jars officiels
+
+`Mindustry.jar` et `server-release.jar` appartiennent au projet
+[Anuken/Mindustry](https://github.com/Anuken/Mindustry) et ne sont pas inclus
+ici. Téléchargez le tag `v146` depuis les releases officielles.

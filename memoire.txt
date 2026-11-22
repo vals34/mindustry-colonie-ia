@@ -1,0 +1,68 @@
+Carte mémoire de la colonie (Memory Cell, 64 cases) — protocole version 2 (FFA)
+------------------------------------------------------------------------------
+Adresse  Contenu
+0        version du protocole (écrire 2)
+1        niveau de menace au cœur : 0 calme, 1 alerte, 2 assaut, 3 critique
+         (calé sur l'ennemi le plus proche du cœur, pas sur le premier contact)
+2        X de la cible de défense (ennemi le plus proche du cœur)
+3        Y de la cible de défense
+4        besoin mineurs     (0 ou 1)
+5        besoin constructeurs (0 ou 1)
+6        besoin défenseurs  (0 ou 1)
+7        besoin attaquants  (0 ou 1 ; seulement en posture raid)
+8        besoin éclaireurs  (0 ou 1)
+9        besoin soigneurs   (0 ou 1)
+10       X cible d'attaque opportuniste (ennemi le plus faible vu)
+11       Y cible d'attaque opportuniste
+12       X minerai prioritaire
+13       Y minerai prioritaire
+14       préférence minerai : 0 = cuivre, 1 = plomb
+15       X du cœur
+16       Y du cœur
+17       X bâtiment endommagé (si trouvé)
+18       Y bâtiment endommagé (si trouvé)
+19       cuivre stocké au cœur
+20       plomb stocké au cœur
+21       silicium stocké au cœur
+22       nombre de contacts ennemis au dernier scan (plusieurs équipes possibles)
+23       posture : 0 expansion, 1 défense, 2 raid opportuniste
+24       filon contesté : 0 ou 1
+25       distance (tuiles) de l'ennemi le plus proche du cœur
+26       ratio de vie de la cible faible, en pourcent (health/maxHealth * 100)
+
+Phéromones de menace par direction, relatives au cœur
+(un radar par tourelle, donc plusieurs équipes / plusieurs côtés) :
+30       niveau Nord
+31–32    X, Y Nord
+33       niveau Est
+34–35    X, Y Est
+36       niveau Sud
+37–38    X, Y Sud
+39       niveau Ouest
+40–41    X, Y Ouest
+
+Réservées pour une itération suivante (pas dans les scripts v2 mesurés) :
+27       battement de la reine (`@time` du dernier cycle)
+28–29    (libre)
+42–45    horodatages des phéromones N/E/S/O, pour évaporation
+
+Cellule de configuration du superviseur (`cell2`, protocole v3)
+--------------------------------------------------------------
+Deuxième Memory Cell, liée après `cell1` sur la reine, les mineurs et
+l'écrivain. Carte complète : supervisor/PROTOCOL.md.
+
+0        version = 3
+1        battement superviseur (`@tick`)
+2        checksum (somme de 4+5+6+7+8+9+10+12)
+3        actif (1 = consignes valides)
+4–5      seuils mineurs cuivre / plomb (défaut 500 / 500)
+6–7      stocks min. raid cuivre / silicium (défaut 400 / 200)
+8        ratio de vie max d'une cible de raid, % (défaut 60)
+9–10     distances menace 2 / 3 (défaut 40 / 20)
+11       hystérésis (lu, pas encore appliqué par la reine)
+12       retour mineur, % de la capacité (défaut 100)
+14       forçage de posture : -1 auto, 0/1/2
+15       génération / séquence
+
+Si version ≠ 3, checksum faux, flag inactif, ou battement plus vieux que
+3600 ticks (60 s), la reine ignore `cell2` et reprend 500 / 400 / 200 / 60.

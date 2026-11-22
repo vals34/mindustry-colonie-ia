@@ -1,0 +1,81 @@
+# Role mineur — cycle tous les Mono de l'equipe (protocole v2, FFA)
+# Liens requis : cell1 (meme cellule que la reine)
+# On continue de miner un filon conteste (le tenir).
+# Si le coeur est en menace critique (3), on rentre : ne pas mourir au filon pendant un raid.
+
+read needMiners cell1 4
+read orePref cell1 14
+read coreX cell1 15
+read coreY cell1 16
+read threat cell1 1
+read contested cell1 24
+read retPct cell2 12
+jump retOk greaterThan retPct 0
+set retPct 100
+retOk:
+jump retCap lessThanEq retPct 100
+set retPct 100
+retCap:
+set retPct 75
+
+ubind @mono
+jump skip equal @unit 0
+sensor dead @unit @dead
+jump skip equal dead 1
+
+sensor ctrl @unit @controlled
+jump skip equal ctrl @ctrlPlayer
+
+# Travailler si la reine demande des mineurs, ou pour tenir un filon conteste
+jump work equal needMiners 1
+jump work equal contested 1
+jump release always 0 0
+
+work:
+ucontrol flag 1 0 0 0 0
+
+sensor total @unit @totalItems
+sensor cap @unit @itemCapacity
+
+# Coeur en critique : livrer si on porte quelque chose, sinon rentrer
+jump flee equal threat 3
+op mul thresh cap retPct
+op div thresh thresh 100
+jump deliver greaterThanEq total thresh
+jump mine always 0 0
+
+flee:
+jump deliver greaterThan total 0
+ulocate building core false @copper cX cY found core
+jump skip equal found 0
+ucontrol approach cX cY 6 0 0
+end
+
+mine:
+jump mineLead equal orePref 1
+ulocate ore core true @copper oreX oreY found building
+jump doMine equal found 1
+ulocate ore core true @lead oreX oreY found building
+jump skip equal found 0
+jump doMine always 0 0
+mineLead:
+ulocate ore core true @lead oreX oreY found building
+jump doMine equal found 1
+ulocate ore core true @copper oreX oreY found building
+jump skip equal found 0
+doMine:
+ucontrol mine oreX oreY 0 0 0
+end
+
+deliver:
+ulocate building core false @copper cX cY found core
+jump skip equal found 0
+ucontrol approach cX cY 6 0 0
+ucontrol itemDrop core 99 0 0 0
+end
+
+release:
+ucontrol flag 0 0 0 0 0
+ucontrol unbind 0 0 0 0 0
+skip:
+end

@@ -1,0 +1,384 @@
+# Reine / cerveau de la colonie — protocole v2 (PvP FFA) + lecture config v3
+# Liens requis : cell1. Optionnel : cell2 (consignes du superviseur).
+# Si possible : un coeur et PLUSIEURS tourelles autour de la base.
+# Chaque tourelle ne renvoie qu'une cible par radar : plusieurs liens = plusieurs directions.
+# Ecrit les besoins, la posture, et des pheromones N/E/S/O dans la cellule.
+# Ne pilote pas d'unite en permanence : unbind apres un scan.
+#
+# Carte : voir memoire.txt
+# 0 version=2  1 menace  2-3 defenseXY  4-9 besoins  10-11 raidXY (plus faible)
+# 12-14 minerai  15-16 coeur  17-18 endommage  19-21 stocks
+# 22 contacts  23 posture  24 filon conteste  25 dist  26 ratioVie
+# 30-41 pheromones N/E/S/O
+
+set proto 2
+write proto cell1 0
+
+# --- 0. Consignes superviseur (cell2). Defauts surs si absent/invalide/perime. ---
+# Voir supervisor/PROTOCOL.md. Battement = @tick, perime au-dela de 3600 ticks (60 s).
+set cfgOk 0
+set thrCu 500
+set thrPb 500
+set raidCu 400
+set raidSi 200
+set raidRatio 60
+set thrFar 40
+set thrNear 20
+set hyst 0
+set retPct 100
+set stanceForce -1
+
+read cfgVer cell2 0
+jump useDefaults notEqual cfgVer 3
+read cfgEn cell2 3
+jump useDefaults notEqual cfgEn 1
+read cfgHb cell2 1
+op sub hbAge @tick cfgHb
+jump useDefaults greaterThan hbAge 3600
+read cfgSum cell2 2
+read thrCu cell2 4
+read thrPb cell2 5
+read raidCu cell2 6
+read raidSi cell2 7
+read raidRatio cell2 8
+read thrFar cell2 9
+read thrNear cell2 10
+read hyst cell2 11
+read retPct cell2 12
+read stanceForce cell2 14
+op add chk thrCu thrPb
+op add chk chk raidCu
+op add chk chk raidSi
+op add chk chk raidRatio
+op add chk chk thrFar
+op add chk chk thrNear
+op add chk chk retPct
+jump badCfg notEqual chk cfgSum
+jump badCfg lessThan thrCu 0
+jump badCfg lessThan thrPb 0
+jump badCfg lessThan raidCu 0
+jump badCfg lessThan raidSi 0
+jump badCfg lessThan raidRatio 1
+jump badCfg greaterThan raidRatio 100
+jump badCfg lessThan thrFar 1
+jump badCfg lessThan thrNear 1
+jump badCfg lessThan retPct 1
+jump badCfg greaterThan retPct 100
+set cfgOk 1
+jump cfgDone always 0 0
+badCfg:
+set thrCu 500
+set thrPb 500
+set raidCu 400
+set raidSi 200
+set raidRatio 60
+set thrFar 40
+set thrNear 20
+set hyst 0
+set retPct 100
+set stanceForce -1
+useDefaults:
+cfgDone:
+
+# --- 1. Trouver un coeur parmi les batiments lies ---
+set i 0
+set core 0
+findCore:
+jump coreDone greaterThanEq i @links
+getlink block i
+sensor typ block @type
+jump foundCore equal typ @core-shard
+jump foundCore equal typ @core-foundation
+jump foundCore equal typ @core-nucleus
+op add i i 1
+jump findCore always 0 0
+foundCore:
+set core block
+coreDone:
+
+jump haveCore notEqual core 0
+ubind @mono
+jump tryFlare equal @unit 0
+ulocate building core false @copper coreX coreY found core
+ucontrol unbind 0 0 0 0 0
+jump afterLocate always 0 0
+tryFlare:
+ubind @flare
+jump afterLocate equal @unit 0
+ulocate building core false @copper coreX coreY found core
+ucontrol unbind 0 0 0 0 0
+afterLocate:
+jump stocksDone equal core 0
+jump stocksFromCore always 0 0
+
+haveCore:
+sensor coreX core @x
+sensor coreY core @y
+stocksFromCore:
+write coreX cell1 15
+write coreY cell1 16
+sensor copper core @copper
+sensor lead core @lead
+sensor silicon core @silicon
+write copper cell1 19
+write lead cell1 20
+write silicon cell1 21
+stocksDone:
+
+set orePref 0
+jump oreCopper lessThanEq copper lead
+set orePref 1
+oreCopper:
+write orePref cell1 14
+
+ubind @mono
+jump skipOre equal @unit 0
+jump locLead equal orePref 1
+ulocate ore core true @copper oreX oreY oreFound building
+jump writeOre always 0 0
+locLead:
+ulocate ore core true @lead oreX oreY oreFound building
+writeOre:
+jump noOre equal oreFound 0
+write oreX cell1 12
+write oreY cell1 13
+noOre:
+ucontrol unbind 0 0 0 0 0
+skipOre:
+
+ubind @poly
+jump skipDmg equal @unit 0
+ulocate damaged core true @copper dmgX dmgY dmgFound dmgB
+ucontrol unbind 0 0 0 0 0
+jump dmgWrite equal dmgFound 1
+set dmgX 0
+set dmgY 0
+dmgWrite:
+write dmgX cell1 17
+write dmgY cell1 18
+skipDmg:
+
+# --- 2. Scan FFA : toutes les tourelles (distance + sante), puis un Flare ---
+set threat 0
+set contacts 0
+set contested 0
+set defX 0
+set defY 0
+set weakX 0
+set weakY 0
+set bestDist 9999
+set bestRatio 9999
+set nDist 9999
+set eDist 9999
+set sDist 9999
+set wDist 9999
+set nLvl 0
+set eLvl 0
+set sLvl 0
+set wLvl 0
+set nX 0
+set nY 0
+set eX 0
+set eY 0
+set sX 0
+set sY 0
+set wX 0
+set wY 0
+
+set j 0
+scanLinks:
+jump scanUnits greaterThanEq j @links
+getlink turr j
+radar enemy any any distance turr 1 target
+op add ret @counter 1
+jump process notEqual target 0
+radar enemy any any health turr 1 target
+op add ret @counter 1
+jump process notEqual target 0
+nextLink:
+op add j j 1
+jump scanLinks always 0 0
+
+scanUnits:
+ubind @flare
+jump scanDone equal @unit 0
+uradar enemy any any distance 0 1 target
+op add ret @counter 1
+jump process notEqual target 0
+uradar enemy any any health 0 1 target
+op add ret @counter 1
+jump process notEqual target 0
+ucontrol unbind 0 0 0 0 0
+scanDone:
+
+write threat cell1 1
+write defX cell1 2
+write defY cell1 3
+write weakX cell1 10
+write weakY cell1 11
+write contacts cell1 22
+write contested cell1 24
+write bestDist cell1 25
+write bestRatio cell1 26
+write nLvl cell1 30
+write nX cell1 31
+write nY cell1 32
+write eLvl cell1 33
+write eX cell1 34
+write eY cell1 35
+write sLvl cell1 36
+write sX cell1 37
+write sY cell1 38
+write wLvl cell1 39
+write wX cell1 40
+write wY cell1 41
+
+# --- 3. Posture FFA : ne pas degarnir, laisser les rivaux s'affaiblir ---
+# 0 expansion  1 defense  2 raid opportuniste (cible la plus faible)
+set stance 0
+jump maybeRaid lessThan threat 2
+set stance 1
+jump stanceDone always 0 0
+maybeRaid:
+op add wsum weakX weakY
+jump stanceDone equal wsum 0
+jump stanceDone lessThan silicon raidSi
+jump stanceDone lessThan copper raidCu
+# Ne pas lancer un raid sur une armee encore pleine (laisser les autres se battre)
+jump stanceDone greaterThanEq bestRatio raidRatio
+set stance 2
+stanceDone:
+jump stanceWrite lessThan stanceForce 0
+jump stanceWrite greaterThan stanceForce 2
+set stance stanceForce
+stanceWrite:
+write stance cell1 23
+
+# --- 4. Allocation des besoins selon la posture ---
+set needMiners 0
+jump minersOn lessThan copper thrCu
+jump minersChkLead greaterThanEq lead thrPb
+minersOn:
+set needMiners 1
+minersChkLead:
+jump minersKeep equal contested 0
+set needMiners 1
+minersKeep:
+
+set needBuilders 0
+jump noBuild equal dmgFound 0
+set needBuilders 1
+noBuild:
+
+set needDefenders 0
+set needHealers 0
+jump defOn equal stance 1
+jump defOn equal contested 1
+jump noDef lessThan threat 2
+defOn:
+set needDefenders 1
+set needHealers 1
+noDef:
+
+# Attaquants seulement en raid : jamais quand la base doit rester garnie
+set needAttackers 0
+jump noAtk notEqual stance 2
+set needAttackers 1
+noAtk:
+
+set needScouts 0
+jump scoutsOn equal stance 0
+jump noScout greaterThan contacts 0
+scoutsOn:
+set needScouts 1
+noScout:
+
+write needMiners cell1 4
+write needBuilders cell1 5
+write needDefenders cell1 6
+write needAttackers cell1 7
+write needScouts cell1 8
+write needHealers cell1 9
+end
+
+# --- sous-programme : integrer une cible (tourelle ou uradar) ---
+process:
+sensor tX target @x
+sensor tY target @y
+sensor hp target @health
+sensor maxhp target @maxHealth
+op max maxhp maxhp 1
+op mul ratio hp 100
+op div ratio ratio maxhp
+op sub dx tX coreX
+op sub dy tY coreY
+op len dist dx dy
+op add contacts contacts 1
+
+jump notCloser greaterThanEq dist bestDist
+set bestDist dist
+set defX tX
+set defY tY
+notCloser:
+
+jump notWeaker greaterThanEq ratio bestRatio
+set bestRatio ratio
+set weakX tX
+set weakY tY
+notWeaker:
+
+set lvl 1
+jump lvlMid greaterThan dist thrFar
+set lvl 2
+jump lvlMid greaterThan dist thrNear
+set lvl 3
+lvlMid:
+jump noUpg lessThanEq lvl threat
+set threat lvl
+noUpg:
+
+op sub ox tX oreX
+op sub oy tY oreY
+op len od ox oy
+jump notOre greaterThan od 16
+jump notOre equal oreFound 0
+set contested 1
+notOre:
+
+op abs adx dx
+op abs ady dy
+jump axisEW greaterThan adx ady
+jump goS lessThan dy 0
+jump skipN greaterThanEq dist nDist
+set nDist dist
+set nLvl lvl
+set nX tX
+set nY tY
+jump procRet always 0 0
+goS:
+jump skipS greaterThanEq dist sDist
+set sDist dist
+set sLvl lvl
+set sX tX
+set sY tY
+jump procRet always 0 0
+axisEW:
+jump goW lessThan dx 0
+jump skipE greaterThanEq dist eDist
+set eDist dist
+set eLvl lvl
+set eX tX
+set eY tY
+jump procRet always 0 0
+goW:
+jump skipW greaterThanEq dist wDist
+set wDist dist
+set wLvl lvl
+set wX tX
+set wY tY
+skipN:
+skipS:
+skipE:
+skipW:
+procRet:
+set @counter ret
