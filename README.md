@@ -5,7 +5,8 @@ avec un bouton **Colonie IA**. Tu peux jouer **hors ligne**, en campagne,
 sans superviseur et sans plugin serveur.
 
 **Pour jouer tout de suite** : lis [GUIDE-JOUEUR.md](GUIDE-JOUEUR.md)
-(installation en 5 étapes sur Mindustry 160.8, itch.io).
+(installation en 5 étapes sur Mindustry 160.8, itch.io). Sous Linux, tu
+peux aussi lancer [scripts/install-linux.sh](scripts/install-linux.sh).
 
 - **Version ciblée** : Mindustry 8 / **build 160.8** (dernière release officielle
   au 22 novembre 2026 : https://github.com/Anuken/Mindustry/releases/tag/v160.8

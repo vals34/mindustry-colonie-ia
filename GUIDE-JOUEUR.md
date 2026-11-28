@@ -19,6 +19,27 @@ revient au schéma mlog, jouable sur Serpulo si la logique est autorisée
 
 ---
 
+## Installation automatique sous Linux
+
+Le script `scripts/install-linux.sh` installe le jar officiel Mindustry **160.8**
+(SHA-256 vérifié), le mod `colony-bridge` 0.3.0 dans
+`~/.local/share/Mindustry/mods/` (et dans le dossier Steam s’il existe),
+le schéma dans `~/.local/share/Mindustry/schematics/`, un lanceur
+`~/.local/bin/mindustry` et une entrée de menu. Un JRE 17+ est installé
+seulement s’il manque (sudo alors uniquement).
+
+Le dépôt est privé : lance le script depuis une copie du dépôt, ou depuis
+le paquet fourni (le jar du mod doit être dans `dist/` ou à côté du script).
+
+```bash
+./scripts/install-linux.sh
+```
+
+Ensuite, dans le jeu : `Menu → About` doit afficher **160.8**, puis
+**Colonie IA → Poser**.
+
+---
+
 ## En 5 étapes
 
 1. Installe **Mindustry 160.8** depuis [itch.io](https://anuke.itch.io/mindustry)
