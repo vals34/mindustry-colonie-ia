@@ -87,6 +87,15 @@ planète, `POST /colony/deploy`, apparition des Memory Cells. Compte-rendu dans
 `test/results/campaign-e2e.json`.
 
 
+## Pilotage hors ligne (v0.4.0)
+
+```bash
+export MINDUSTRY_SERVER_JAR=/tmp/mindustry-160.8/server-release.jar
+python3 test/autopilot_e2e.py
+```
+
+Carte headless type Ground Zero, sans unité au départ, sur le serveur officiel 160.8. Le compte-rendu `test/results/autopilot-e2e.json` donne les débits au cœur, les flux, l'usine qui sort un Flare, le rendu d'Alpha, et le chargement sans `jdk.httpserver`.
+
 ## Client officiel 160.8 (v0.3.0)
 
 ```bash

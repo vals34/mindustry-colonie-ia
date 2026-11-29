@@ -324,10 +324,20 @@ public final class ColonyDeploy{
             r.message = "Pas en partie.";
             return r;
         }
-        if(ColonyLocal.isLocal() && (ColonyControl.autoPrefersJava() || "java".equals(ColonyControl.driver()) || ColonyControl.queen.ticks > 0)){
+        if(ColonyLocal.isLocal() && (ColonyAutopilot.engaged() || ColonyAutopilot.alphaAllowed()
+            || ColonyControl.autoPrefersJava() || "java".equals(ColonyControl.driver()) || ColonyControl.queen.ticks > 0)){
+            if(ColonyAutopilot.engaged() || ColonyAutopilot.alphaAllowed()){
+                ColonyAutopilot.setPaused(!enabled);
+            }
             ColonyControl.setEnabled(enabled);
             r.ok = true;
-            r.message = enabled ? "IA Java réactivée." : "IA Java en pause : les unités sont relâchées.";
+            if(ColonyAutopilot.engaged() || ColonyAutopilot.alphaAllowed()){
+                r.message = enabled
+                    ? "Pilotage repris."
+                    : "Pilotage en pause. Le cœur est rendu tant que c'est en pause.";
+            }else{
+                r.message = enabled ? "IA Java réactivée." : "IA Java en pause : les unités sont relâchées.";
+            }
             return r;
         }
         OrderRequest req = new OrderRequest();
@@ -509,6 +519,7 @@ public final class ColonyDeploy{
         sb.append(",\"javaActive\":").append(ColonyControl.isActive());
         sb.append(",\"gameVersion\":").append(StateSnapshot.quote("160.8"));
         sb.append(",\"java\":").append(ColonyControl.statusJson());
+        sb.append(",\"autopilot\":").append(ColonyAutopilot.statusJson());
         sb.append("}");
         return sb.toString();
     }

@@ -40,3 +40,4 @@ test/results/*.json
 !test/results/phase4-e2e.json
 !test/results/campaign-e2e.json
 !test/results/e2e-160.json
+!test/results/autopilot-e2e.json

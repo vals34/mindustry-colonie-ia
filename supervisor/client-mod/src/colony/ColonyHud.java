@@ -3,6 +3,7 @@ package colony;
 import arc.Core;
 import arc.Events;
 import arc.scene.ui.Label;
+import arc.scene.ui.TextButton;
 import arc.scene.ui.layout.Table;
 import arc.util.Interval;
 import arc.util.Log;
@@ -18,6 +19,7 @@ public final class ColonyHud{
     private static Table panel;
     private static Label status;
     private static Label details;
+    private static TextButton coreBtn;
     private static boolean open;
     private static final Interval timer = new Interval();
 
@@ -63,11 +65,14 @@ public final class ColonyHud{
 
             Table buttons = new Table();
             buttons.defaults().pad(2f);
-            buttons.button("Poser", Styles.cleart, ColonyHud::onDeploy).width(80f).height(32f);
+            buttons.button("Poser", Styles.cleart, ColonyHud::onDeploy).width(88f).height(32f);
+            buttons.button("Gérer", Styles.cleart, ColonyHud::onManage).width(88f).height(32f);
+            buttons.row();
+            coreBtn = buttons.button("Cœur", Styles.cleart, ColonyHud::onCore).width(88f).height(32f).get();
             buttons.button("Pause", Styles.cleart, () -> onEnable(false)).width(70f).height(32f);
             buttons.button("Activer", Styles.cleart, () -> onEnable(true)).width(80f).height(32f);
             panel.add(buttons).padTop(4f).row();
-            panel.add("Le superviseur Python est optionnel.").fontScale(0.8f).padTop(2f);
+            panel.add("Poser : unités déjà là. Gérer : la base, hors ligne. Cœur : Alpha ou Evoke au lancement seulement.").fontScale(0.75f).padTop(2f);
 
             box.add(panel).padTop(6f).width(280f);
             root.add(box);
@@ -89,6 +94,18 @@ public final class ColonyHud{
 
     public static void onDeploy(){
         ColonyDeploy.Result r = ColonyDeploy.deploy();
+        announce(r.message != null ? r.message : r.error);
+        refresh();
+    }
+
+    public static void onManage(){
+        ColonyAutopilot.Result r = ColonyAutopilot.engageFull();
+        announce(r.message != null ? r.message : r.error);
+        refresh();
+    }
+
+    public static void onCore(){
+        ColonyAutopilot.Result r = ColonyAutopilot.toggleAlpha();
         announce(r.message != null ? r.message : r.error);
         refresh();
     }
@@ -130,7 +147,10 @@ public final class ColonyHud{
         if(Vars.state.rules != null && Vars.state.rules.fog){
             top.append(" · brouillard");
         }
-        if(ColonyControl.isActive() || "java".equals(ColonyControl.driver()) && ColonyControl.queen.ticks > 0){
+        if(ColonyAutopilot.engaged()){
+            top.append(ColonyAutopilot.paused() ? " · pilotage en pause" : " · pilotage");
+            top.append(" · ").append(ColonyAutopilot.phase());
+        }else if(ColonyControl.isActive() || "java".equals(ColonyControl.driver()) && ColonyControl.queen.ticks > 0){
             top.append(" · IA Java");
         }else{
             top.append(insp.logic ? " · Logic" : " · Micro");
@@ -150,7 +170,7 @@ public final class ColonyHud{
         }else if(!insp.missingUnlocks.isEmpty() && !ColonyLocal.isLocal()){
             top.append("\nÀ débloquer : ").append(join(insp.missingUnlocks));
         }else if(ColonyLocal.isLocal()){
-            top.append("\nPrêt : Poser active l'IA Java en partie locale.");
+            top.append("\nPoser pilote les unités déjà là. Gérer construit la base.");
         }else{
             top.append("\nColonie pas encore posée (ou en construction).");
         }
@@ -182,7 +202,12 @@ public final class ColonyHud{
             if(d.length() > 0) d.append('\n');
             d.append("Ressources manquantes : ").append(join(insp.missingItems));
         }
+        if(d.length() > 0) d.append('\n');
+        d.append(ColonyAutopilot.alphaStatus());
         details.setText(d.toString());
+        if(coreBtn != null){
+            coreBtn.setText(ColonyAutopilot.alphaAllowed() ? "Cœur ON" : "Cœur");
+        }
     }
 
     /**

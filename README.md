@@ -10,7 +10,7 @@ peux aussi lancer [scripts/install-linux.sh](scripts/install-linux.sh).
 
 - **Version ciblée** : Mindustry 8 / **build 160.8** (dernière release officielle
   au 22 novembre 2026 : https://github.com/Anuken/Mindustry/releases/tag/v160.8
-  et https://anuke.itch.io/mindustry). Le jar du mod est la release **v0.3.0**.
+  et https://anuke.itch.io/mindustry). Le jar du mod est la release **v0.4.0**.
 - **Serpulo, solo / campagne** : le bouton active une **IA Java directe**
   (plus efficace que les processeurs en local : un tick par unité, hystérésis,
   pas de plafond à 1000 instructions). Le schéma mlog reste disponible pour
@@ -57,7 +57,7 @@ mêmes postures (expansion, défense, raid) et une hystérésis de 2 s.
 | `supervisor/PROTOCOL.md` | Protocole `cell2` en détail |
 | `supervisor/supervisor.py` | Superviseur |
 | `supervisor/client-mod/` | Sources Java du mod (dont IA Java locale) |
-| `dist/colony-bridge.jar` | Mod compilé 0.3.0, à mettre dans les mods du *client* |
+| `dist/colony-bridge.jar` | Mod compilé 0.4.0, à mettre dans les mods du *client* |
 | `test/e2e_160.py` | Tests bout-en-bout client officiel 160.8 sous Xvfb |
 
 ## Installation du mod client (hidden)

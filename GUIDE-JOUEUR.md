@@ -7,7 +7,7 @@ Compatible avec la **dernière version officielle : Mindustry 8, build 160.8**
 (itch.io : https://anuke.itch.io/mindustry — aussi sur
 https://github.com/Anuken/Mindustry/releases/tag/v160.8, publiée le
 18 novembre 2026). Vérifie dans le jeu : `Menu → About` doit afficher
-**160.8**. Le mod `colony-bridge` 0.3.0 est compilé pour ce build (Java 17+).
+**160.8**. Le mod `colony-bridge` 0.4.0 est compilé pour ce build (Java 17+).
 
 En **partie locale** (solo ou hôte), le bouton **Colonie IA** active une
 **IA Java directe** (reine, phéromones, postures avec hystérésis, évaporation).
@@ -22,7 +22,7 @@ revient au schéma mlog, jouable sur Serpulo si la logique est autorisée
 ## Installation automatique sous Linux
 
 Le script `scripts/install-linux.sh` installe le jar officiel Mindustry **160.8**
-(SHA-256 vérifié), le mod `colony-bridge` 0.3.0 dans
+(SHA-256 vérifié), le mod `colony-bridge` 0.4.0 dans
 `~/.local/share/Mindustry/mods/` (et dans le dossier Steam s’il existe),
 le schéma dans `~/.local/share/Mindustry/schematics/`, un lanceur
 `~/.local/bin/mindustry` et une entrée de menu. Un JRE 17+ est installé
@@ -36,7 +36,7 @@ le paquet fourni (le jar du mod doit être dans `dist/` ou à côté du script).
 ```
 
 Ensuite, dans le jeu : `Menu → About` doit afficher **160.8**, puis
-**Colonie IA → Poser**.
+**Colonie IA**. **Poser** pilote les unités déjà là. **Gérer** construit la base. **Cœur** est une option à part, éteinte par défaut.
 
 ---
 
@@ -46,7 +46,7 @@ Ensuite, dans le jeu : `Menu → About` doit afficher **160.8**, puis
    ou la [release GitHub v160.8](https://github.com/Anuken/Mindustry/releases/tag/v160.8).
    Dans le jeu : `Menu → About` → build 160.8.
 2. Télécharge `colony-bridge.jar` depuis la
-   [release GitHub v0.3.0](https://github.com/vals34/mindustry-colonie-ia/releases/tag/v0.3.0)
+   [release GitHub v0.4.0](https://github.com/vals34/mindustry-colonie-ia/releases/tag/v0.4.0)
    (dépôt privé : connecte-toi avec le compte qui y a accès).
 3. Installe le mod : **Mods → Import** et choisis le `.jar`, ou copie-le dans
    le dossier mods du jeu, puis relance Mindustry.
@@ -54,12 +54,27 @@ Ensuite, dans le jeu : `Menu → About` doit afficher **160.8**, puis
    - Windows : `%APPDATA%\Mindustry\mods\`
    - macOS : `~/Library/Application Support/Mindustry/mods/`
    - Steam : tu peux aussi ouvrir le dossier via les propriétés du jeu.
-4. Ouvre une mission ou une partie custom, clique **Colonie IA** (haut gauche)
-   puis **Poser**. En solo, l’IA Java démarre tout de suite.
-5. Produis des unités : **Mono / Flare / Dagger** sur Serpulo, **Elude / Stell / Merui**
-   sur Erekir. **Ne donne jamais** le contrôle des unités-cœur (Alpha/Beta/Gamma
-   ou Evoke/Incite/Emanate). Le panneau affiche posture, menace et besoins.
-   **Pause / Activer** coupent ou relancent l’IA en un clic.
+4. Ouvre une mission ou une partie custom, clique **Colonie IA** (haut gauche).
+   Rien ne démarre tout seul.
+5. **Poser** pilote les unités déjà construites. **Gérer** lance la gestion
+   hors ligne de la base. **Cœur** est optionnel et reste éteint tant que tu
+   ne le presses pas. **Pause** coupe tout, y compris Alpha ou Evoke s’ils
+   étaient prêtés.
+
+---
+
+## Gérer la base, et le bouton Cœur
+
+Trois actions, toutes manuelles. Aucune ne s’arme toute seule.
+
+- **Poser** : comme avant. L’IA Java prend les unités déjà présentes (mineurs, éclaireurs, assaut). Elle ne prend jamais Alpha, Beta, Gamma, Evoke, Incite ni Emanate.
+- **Gérer** : en partie locale seulement (solo ou hôte). Le mod pose les foreuses sur le bon minerai, avec un écart pour pouvoir agrandir, des convoyeurs courts vers le cœur, l’énergie s’il en faut, une défense tournée vers le point d’apparition, puis une usine. En campagne il respecte l’arbre réel : un bloc verrouillé n’est pas posé, et la recherche est payée avec les ressources du cœur de ce secteur (un coussin de cuivre et de plomb est gardé). Sur Ground Zero, le four à silicium et les usines d’unités restent verrouillés tant que Forêt gelée n’est pas capturée. C’est l’arbre du jeu, pas un oubli.
+- **Cœur** : option à part, éteinte par défaut. Sur Serpulo elle prête **Alpha** seulement pour lancer la colonie (miner et poser les premiers blocs plus vite). Dès que le cuivre et le plomb arrivent au cœur et que le presse à graphite et un Duo sont posés — ou qu’une usine tourne déjà — Alpha est rendu. Le panneau l’écrit : « Alpha rendu au joueur. La base de départ est posée. » Un second clic sur **Cœur**, ou **Pause**, le rend tout de suite. Sans ce bouton, Alpha n’est jamais piloté. Beta et Gamma ne le sont jamais.
+- Sur Erekir, **Cœur** prête **Evoke** de la même façon, le temps de miner et de poser les premiers blocs, puis le rend. L’économie Erekir (foreuse à plasma, évents, conduits) n’est pas construite toute seule : le minerai de départ ne se transporte pas comme le cuivre de Serpulo. Incite et Emanate ne sont pas pilotés.
+
+**Pause** arrête le pilotage et rend le cœur pendant la pause. **Activer** reprend.
+
+Jusqu’où ça joue seul, sur une carte Serpulo où le silicium et l’usine aérienne sont déjà disponibles : foreuses de cuivre et de plomb, flux courts jusqu’au cœur, four à silicium alimenté (charbon et sable séparés), deux générateurs à combustion et un nœud électrique, deux Duos vers les vagues, une usine aérienne réglée sur Flare qui sort une unité. Le presse à graphite est posé et alimenté en charbon ; son graphite n’est pas envoyé sur les lignes de charbon, pour ne pas les boucher et couper l’énergie. En campagne, après une capture, le mod tente le secteur Serpulo voisin le plus calme s’il est débloqué et pas encore pris. Erekir n’est pas enchaîné. Si le passage au secteur suivant échoue, le panneau le dit et la partie reste sur le secteur pris.
 
 ---
 
@@ -77,9 +92,9 @@ sont autorisés en campagne tant que `logicUnitControl` est vrai (défaut v8).
 
 ### Erekir — IA Java en solo, pas le schéma processeurs en campagne
 
-En **partie locale**, le bouton active l’IA Java : Elude (éclaireurs hover),
-Stell (chars), Merui (mechs). Jamais Evoke / Incite / Emanate (unités-cœur :
-le minage reste au joueur / Plasma Bore).
+En **partie locale**, **Poser** active l’IA Java sur Elude (éclaireurs hover),
+Stell (chars) et Merui (mechs). Evoke n’est piloté que si tu armes **Cœur**,
+et seulement le temps du lancement. Incite et Emanate ne le sont jamais.
 
 Les processeurs coûtent toujours du cuivre et du plomb, absents de l’économie
 Erekir et de son arbre de recherche. En campagne vanilla le chemin mlog n’est

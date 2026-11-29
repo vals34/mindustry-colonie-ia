@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe Mindustry 160.8 (jar officiel) et le mod Colonie IA v0.3.0
+# Installe Mindustry 160.8 (jar officiel) et le mod Colonie IA v0.4.0
 # sur un PC Linux, en utilisateur, sans sudo sauf pour installer un JRE 17+
 # s'il manque.
 #
@@ -12,13 +12,13 @@
 #   SKIP_JAVA=1         ne pas installer Java (tests / Java déjà géré ailleurs)
 set -euo pipefail
 
-MOD_VERSION="0.3.0"
+MOD_VERSION="0.4.0"
 MINDUSTRY_BUILD="160.8"
 MINDUSTRY_URL="https://github.com/Anuken/Mindustry/releases/download/v160.8/Mindustry.jar"
 MINDUSTRY_SHA256="6dd6da921d5021a84823456e05b477ee8de8511990d40de850b37dd0905152f2"
 MINDUSTRY_SIZE="88583367"
-COLONY_SHA256="8a029b4cf0f97428ce5751fa66701100023c5177d4d02ba60a96cdf698f8e01a"
-COLONY_SIZE="77709"
+COLONY_SHA256="85a2dc725dcaad66ae4aed1898e88da891513ba663d5003ce7217ee981392333"
+COLONY_SIZE="126494"
 
 SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
 INSTALL_DIR="${MINDUSTRY_COLONIE_HOME:-$SHARE/mindustry-colonie}"
@@ -46,7 +46,7 @@ Usage: install-linux.sh [--skip-java] [--skip-mindustry] [--help]
 
 Installe Mindustry 160.8 (jar officiel Anuken) dans
   ~/.local/share/mindustry-colonie/
-copie colony-bridge.jar (Colonie IA v0.3.0) dans
+copie colony-bridge.jar (Colonie IA v0.4.0) dans
   ~/.local/share/Mindustry/mods/
 et, s'il existe une installation Steam de Mindustry, aussi dans
   <steam>/steamapps/common/Mindustry/saves/mods/
@@ -201,7 +201,7 @@ find_colony_jar() {
       printf '%s\n' "$c"
       return 0
     fi
-    log "Avertissement : $c existe mais le SHA-256 ne correspond pas à v0.3.0, ignoré."
+    log "Avertissement : $c existe mais le SHA-256 ne correspond pas à v0.4.0, ignoré."
   done
   return 1
 }
@@ -375,7 +375,7 @@ PY
 # --- principal ---
 mkdir -p "$INSTALL_DIR" "$MODS_DIR" "$DOCS_DIR"
 
-colony_jar="$(find_colony_jar)" || die "colony-bridge.jar v0.3.0 introuvable (SHA-256 $COLONY_SHA256). Le dépôt est privé : place le jar à côté du script, dans dist/, ou définis COLONY_BRIDGE_JAR."
+colony_jar="$(find_colony_jar)" || die "colony-bridge.jar v0.4.0 introuvable (SHA-256 $COLONY_SHA256). Le dépôt est privé : place le jar à côté du script, dans dist/, ou définis COLONY_BRIDGE_JAR."
 
 log "Colonie IA v${MOD_VERSION} — Mindustry ${MINDUSTRY_BUILD}"
 install_java
