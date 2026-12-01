@@ -1,0 +1,117 @@
+{
+  "ok": true,
+  "httpserverClasses": [],
+  "isolation": {
+    "ok": true,
+    "code": 0,
+    "stdout": "{\"ok\":true,\"service\":\"colony-bridge\",\"bind\":\"127.0.0.1\",\"port\":18799,\"http\":\"serversocket\"}\nHttpIsolation ok\n",
+    "stderr": ""
+  },
+  "flowExit": 0,
+  "flowHealth": {
+    "ok": true,
+    "service": "colony-bridge",
+    "bind": "127.0.0.1",
+    "port": 18742,
+    "http": "serversocket"
+  },
+  "flowSummary": {
+    "perMin": {
+      "copper": 651.97,
+      "lead": 423.53,
+      "coal": 0.0,
+      "sand": 0.0,
+      "graphite": 0.0,
+      "silicon": 128.39
+    },
+    "stocks": {
+      "copper": 628,
+      "lead": 693,
+      "coal": 0,
+      "sand": 0,
+      "graphite": 0,
+      "silicon": 17
+    },
+    "unitsCreated": 1,
+    "flowsToCore": [
+      {
+        "item": "copper",
+        "from": "mechanical-drill",
+        "fromX": 25,
+        "fromY": 32,
+        "length": 10,
+        "toX": 30,
+        "toY": 32
+      },
+      {
+        "item": "copper",
+        "from": "mechanical-drill",
+        "fromX": 25,
+        "fromY": 29,
+        "length": 8,
+        "toX": 30,
+        "toY": 32
+      },
+      {
+        "item": "copper",
+        "from": "mechanical-drill",
+        "fromX": 22,
+        "fromY": 32,
+        "length": 10,
+        "toX": 30,
+        "toY": 32
+      },
+      {
+        "item": "lead",
+        "from": "mechanical-drill",
+        "fromX": 29,
+        "fromY": 44,
+        "length": 15,
+        "toX": 31,
+        "toY": 34
+      },
+      {
+        "item": "lead",
+        "from": "mechanical-drill",
+        "fromX": 26,
+        "fromY": 44,
+        "length": 15,
+        "toX": 31,
+        "toY": 34
+      }
+    ],
+    "factories": [
+      {
+        "block": "air-factory",
+        "x": 35,
+        "y": 37,
+        "rot": 1,
+        "plan": 0,
+        "unit": "flare",
+        "progress": 0.0,
+        "power": 1.0
+      }
+    ],
+    "buildingCount": 182,
+    "phase": "entretien",
+    "alphaDriving": false,
+    "alphaHandedBack": false
+  },
+  "flowFailure": "",
+  "alphaExit": 0,
+  "alphaHealth": {
+    "ok": true,
+    "service": "colony-bridge",
+    "bind": "127.0.0.1",
+    "port": 18743,
+    "http": "serversocket"
+  },
+  "alphaSummary": {
+    "ever": true,
+    "handedBack": true,
+    "driving": false,
+    "line": "Cœur : Alpha rendu au joueur. La base de départ est posée.",
+    "plansQueued": 128,
+    "failure": ""
+  }
+}

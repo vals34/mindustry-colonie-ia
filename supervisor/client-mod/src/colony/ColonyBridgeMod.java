@@ -34,12 +34,15 @@ public class ColonyBridgeMod extends Mod{
         api = new LocalApi(BIND, port);
         try{
             api.start();
-            Log.info("[colony-bridge] API locale sur http://@:@", BIND, port);
-        }catch(Exception e){
-            Log.err("[colony-bridge] impossible de démarrer l'API locale", e);
+            Log.info("[colony-bridge] API locale sur http://@:@ (ServerSocket)", BIND, port);
+        }catch(Throwable t){
+            // NoClassDefFoundError n'est pas une Exception : ne jamais bloquer le HUD.
+            Log.err("[colony-bridge] API locale indisponible, le bouton Colonie IA continue", t);
+            api = null;
         }
 
         ColonyControl.init();
+        ColonyAutopilot.init();
         if(Vars.headless){
             Log.info("[colony-bridge] chargé en headless (lecture d'état possible, tileConfig exige un joueur).");
         }else{
