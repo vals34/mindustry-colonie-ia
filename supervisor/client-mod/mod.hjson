@@ -1,11 +1,11 @@
 name: colony-bridge
 displayName: "Colony Bridge"
-description: "Mod client-only (hidden) pour Mindustry 160.8. Bouton Colonie IA : Poser (unités), Gérer (base hors ligne), Cœur (Alpha/Evoke au lancement seulement). API locale en ServerSocket. Aucun contenu ajouté."
+description: "Mod client-only (hidden) pour Mindustry 160.8. Marqueur Colonie IA + fenêtre externe. Poser (unités), Gérer (base hors ligne), Cœur (Alpha/Evoke au lancement seulement). API locale en ServerSocket. Aucun contenu ajouté."
 author: "Val"
 minGameVersion: "160"
 hidden: true
 java: true
 main: "colony.ColonyBridgeMod"
-version: "0.4.0"
+version: "0.5.0"
 # hidden:true is required: Mods.getModStrings() omits hidden mods from ConnectPacket,
 # so a vanilla dedicated server will not kick this client for "Unnecessary mods."

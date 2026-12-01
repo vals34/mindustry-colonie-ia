@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe Mindustry 160.8 (jar officiel) et le mod Colonie IA v0.4.0
+# Installe Mindustry 160.8 (jar officiel) et le mod Colonie IA v0.5.0
 # sur un PC Linux, en utilisateur, sans sudo sauf pour installer un JRE 17+
 # s'il manque.
 #
@@ -12,13 +12,13 @@
 #   SKIP_JAVA=1         ne pas installer Java (tests / Java déjà géré ailleurs)
 set -euo pipefail
 
-MOD_VERSION="0.4.0"
+MOD_VERSION="0.5.0"
 MINDUSTRY_BUILD="160.8"
 MINDUSTRY_URL="https://github.com/Anuken/Mindustry/releases/download/v160.8/Mindustry.jar"
 MINDUSTRY_SHA256="6dd6da921d5021a84823456e05b477ee8de8511990d40de850b37dd0905152f2"
 MINDUSTRY_SIZE="88583367"
-COLONY_SHA256="85a2dc725dcaad66ae4aed1898e88da891513ba663d5003ce7217ee981392333"
-COLONY_SIZE="126494"
+COLONY_SHA256="5b6ab5aae31cbf3494b8f4dc9c29745c772dc7500d4228e9008cda52c0a97214"
+COLONY_SIZE="151264"
 
 SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
 INSTALL_DIR="${MINDUSTRY_COLONIE_HOME:-$SHARE/mindustry-colonie}"
@@ -46,11 +46,12 @@ Usage: install-linux.sh [--skip-java] [--skip-mindustry] [--help]
 
 Installe Mindustry 160.8 (jar officiel Anuken) dans
   ~/.local/share/mindustry-colonie/
-copie colony-bridge.jar (Colonie IA v0.4.0) dans
+copie colony-bridge.jar (Colonie IA v0.5.0) dans
   ~/.local/share/Mindustry/mods/
 et, s'il existe une installation Steam de Mindustry, aussi dans
   <steam>/steamapps/common/Mindustry/saves/mods/
-crée le lanceur ~/.local/bin/mindustry et une entrée de menu.
+crée les lanceurs ~/.local/bin/mindustry et ~/.local/bin/colonie-ia,
+# et les entrées de menu correspondantes.
 
 Options :
   --skip-java       ne pas installer de JRE, même s'il manque
@@ -201,7 +202,7 @@ find_colony_jar() {
       printf '%s\n' "$c"
       return 0
     fi
-    log "Avertissement : $c existe mais le SHA-256 ne correspond pas à v0.4.0, ignoré."
+    log "Avertissement : $c existe mais le SHA-256 ne correspond pas à v0.5.0, ignoré."
   done
   return 1
 }
@@ -324,10 +325,36 @@ EOF
   mv -f "$BIN_DIR/mindustry.part" "$BIN_DIR/mindustry"
 }
 
+write_panel_launcher() {
+  mkdir -p "$BIN_DIR"
+  local jar_q
+  # Le jar du mod vit dans le dossier mods de Mindustry (XDG).
+  jar_q="$(printf '%q' "${XDG_DATA_HOME:-$HOME/.local/share}/Mindustry/mods/colony-bridge.jar")"
+  cat > "$BIN_DIR/colonie-ia.part" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+JAR=${jar_q}
+if ! command -v java >/dev/null 2>&1; then
+  echo "Java 17+ avec Swing (module java.desktop) est requis pour la fenêtre Colonie IA." >&2
+  exit 1
+fi
+if [[ ! -f "\$JAR" ]]; then
+  echo "colony-bridge.jar introuvable : \$JAR" >&2
+  echo "Installe d'abord le mod (scripts/install-linux.sh), ou définis COLONY_BRIDGE_JAR." >&2
+  exit 1
+fi
+# --with-game : se ferme toute seule si le jeu n'est plus joignable.
+exec java -Xmx64m -cp "\$JAR" colony.panel.ColonyPanel --with-game "\$@"
+EOF
+  chmod 0755 "$BIN_DIR/colonie-ia.part"
+  mv -f "$BIN_DIR/colonie-ia.part" "$BIN_DIR/colonie-ia"
+}
+
 write_desktop() {
   mkdir -p "$DESKTOP_DIR"
-  local exec_line
+  local exec_line panel_line
   exec_line="$BIN_DIR/mindustry"
+  panel_line="$BIN_DIR/colonie-ia"
   cat > "$DESKTOP_DIR/mindustry-colonie.desktop.part" <<EOF
 [Desktop Entry]
 Type=Application
@@ -340,6 +367,18 @@ StartupNotify=true
 EOF
   chmod 0644 "$DESKTOP_DIR/mindustry-colonie.desktop.part"
   mv -f "$DESKTOP_DIR/mindustry-colonie.desktop.part" "$DESKTOP_DIR/mindustry-colonie.desktop"
+  cat > "$DESKTOP_DIR/colonie-ia.desktop.part" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Colonie IA
+Comment=Fenêtre externe du mod Colonie IA (Mindustry)
+Exec="${panel_line}"
+Terminal=false
+Categories=Game;
+StartupNotify=false
+EOF
+  chmod 0644 "$DESKTOP_DIR/colonie-ia.desktop.part"
+  mv -f "$DESKTOP_DIR/colonie-ia.desktop.part" "$DESKTOP_DIR/colonie-ia.desktop"
   if have_cmd update-desktop-database; then
     update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
   fi
@@ -375,7 +414,7 @@ PY
 # --- principal ---
 mkdir -p "$INSTALL_DIR" "$MODS_DIR" "$DOCS_DIR"
 
-colony_jar="$(find_colony_jar)" || die "colony-bridge.jar v0.4.0 introuvable (SHA-256 $COLONY_SHA256). Le dépôt est privé : place le jar à côté du script, dans dist/, ou définis COLONY_BRIDGE_JAR."
+colony_jar="$(find_colony_jar)" || die "colony-bridge.jar v0.5.0 introuvable (SHA-256 $COLONY_SHA256). Le dépôt est privé : place le jar à côté du script, dans dist/, ou définis COLONY_BRIDGE_JAR."
 
 log "Colonie IA v${MOD_VERSION} — Mindustry ${MINDUSTRY_BUILD}"
 install_java
@@ -408,9 +447,12 @@ install_docs_and_schematics
 
 if [[ "$SKIP_MINDUSTRY" != "1" || -f "$INSTALL_DIR/Mindustry.jar" ]]; then
   write_launcher
+  write_panel_launcher
   write_desktop
   log "Lanceur : $BIN_DIR/mindustry"
+  log "Fenêtre : $BIN_DIR/colonie-ia"
   log "Menu    : $DESKTOP_DIR/mindustry-colonie.desktop"
+  log "Menu    : $DESKTOP_DIR/colonie-ia.desktop"
 fi
 
 case ":$PATH:" in
@@ -424,7 +466,8 @@ esac
 log ""
 log "Installation terminée."
 log "Pour jouer : lance « Mindustry Colonie IA » dans le menu, ou : mindustry"
-log "Dans le jeu : Menu → About doit afficher 160.8, puis Colonie IA → Poser."
+log "Fenêtre du mod : « Colonie IA » dans le menu, ou : colonie-ia"
+log "Dans le jeu : Menu → About doit afficher 160.8. La fenêtre s'ouvre avec le jeu ; un marqueur reste en bas à gauche."
 if [[ "$steam_found" == "0" ]]; then
   log "Aucune installation Steam de Mindustry n'a été trouvée."
 fi

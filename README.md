@@ -10,7 +10,7 @@ peux aussi lancer [scripts/install-linux.sh](scripts/install-linux.sh).
 
 - **Version ciblée** : Mindustry 8 / **build 160.8** (dernière release officielle
   au 22 novembre 2026 : https://github.com/Anuken/Mindustry/releases/tag/v160.8
-  et https://anuke.itch.io/mindustry). Le jar du mod est la release **v0.4.0**.
+  et https://anuke.itch.io/mindustry). Le jar du mod, dans ce dépôt, est la version **0.5.0**.
 - **Serpulo, solo / campagne** : le bouton active une **IA Java directe**
   (plus efficace que les processeurs en local : un tick par unité, hystérésis,
   pas de plafond à 1000 instructions). Le schéma mlog reste disponible pour
@@ -57,7 +57,7 @@ mêmes postures (expansion, défense, raid) et une hystérésis de 2 s.
 | `supervisor/PROTOCOL.md` | Protocole `cell2` en détail |
 | `supervisor/supervisor.py` | Superviseur |
 | `supervisor/client-mod/` | Sources Java du mod (dont IA Java locale) |
-| `dist/colony-bridge.jar` | Mod compilé 0.4.0, à mettre dans les mods du *client* |
+| `dist/colony-bridge.jar` | Mod compilé 0.5.0, à mettre dans les mods du *client* |
 | `test/e2e_160.py` | Tests bout-en-bout client officiel 160.8 sous Xvfb |
 
 ## Installation du mod client (hidden)
@@ -70,11 +70,14 @@ mêmes postures (expansion, défense, raid) et une hystérésis de 2 s.
    Steam / itch de Mindustry.
 3. Relancer le **client officiel 160.8**. Un client « custom » est en général
    refusé par un dédié (`allowCustomClients` vaut faux).
-4. Une fois en partie, le bouton **Colonie IA** apparaît en haut à gauche
-   (poser / activer l'IA, pause, état). L'API locale reste sur
-   `http://127.0.0.1:8742` (`GET /health`, `GET /state`, `GET /colony`,
+4. Une fois en partie, un marqueur **Colonie IA** reste en bas à gauche
+   (point vert = actif, jaune = pause, gris = inactif). La fenêtre externe
+   Swing s'ouvre avec le jeu ; un clic sur le marqueur rouvre le panneau en
+   jeu. L'API locale reste sur `http://127.0.0.1:8742` (`GET /health`,
+   `GET /state`, `GET /colony`, `GET /panel/state`, `POST /panel/action`,
    `POST /colony/deploy`, `POST /orders`). Port surchargeable avec
-   `COLONY_API_PORT`.
+   `COLONY_API_PORT`. `COLONY_PANEL=0` empêche l'ouverture automatique de
+   la fenêtre.
 
 Ne pas publier ce jar comme un mod de contenu, et ne pas retirer `hidden: true`.
 
