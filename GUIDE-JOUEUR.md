@@ -7,7 +7,7 @@ Compatible avec la **dernière version officielle : Mindustry 8, build 160.8**
 (itch.io : https://anuke.itch.io/mindustry — aussi sur
 https://github.com/Anuken/Mindustry/releases/tag/v160.8, publiée le
 18 novembre 2026). Vérifie dans le jeu : `Menu → About` doit afficher
-**160.8**. Le mod `colony-bridge` 0.5.0 est compilé pour ce build (Java 17+).
+**160.8**. Le mod `colony-bridge` 0.5.1 est compilé pour ce build (Java 17+).
 
 En **partie locale** (solo ou hôte), le bouton **Colonie IA** active une
 **IA Java directe** (reine, phéromones, postures avec hystérésis, évaporation).
@@ -22,7 +22,7 @@ revient au schéma mlog, jouable sur Serpulo si la logique est autorisée
 ## Installation automatique sous Linux
 
 Le script `scripts/install-linux.sh` installe le jar officiel Mindustry **160.8**
-(SHA-256 vérifié), le mod `colony-bridge` 0.5.0 dans
+(SHA-256 vérifié), le mod `colony-bridge` 0.5.1 dans
 `~/.local/share/Mindustry/mods/` (et dans le dossier Steam s’il existe),
 le schéma dans `~/.local/share/Mindustry/schematics/`, les lanceurs
 `~/.local/bin/mindustry` et `~/.local/bin/colonie-ia`, et les entrées de menu. Un JRE 17+ est installé
@@ -45,7 +45,7 @@ Ensuite, dans le jeu : `Menu → About` doit afficher **160.8**, puis
 1. Installe **Mindustry 160.8** depuis [itch.io](https://anuke.itch.io/mindustry)
    ou la [release GitHub v160.8](https://github.com/Anuken/Mindustry/releases/tag/v160.8).
    Dans le jeu : `Menu → About` → build 160.8.
-2. Prends `colony-bridge.jar` **0.5.0** dans `dist/` de ce dépôt (ou une
+2. Prends `colony-bridge.jar` **0.5.1** dans `dist/` de ce dépôt (ou une
    release GitHub plus récente, si elle existe). Le dépôt est privé :
    connecte-toi avec le compte qui y a accès.
 3. Installe le mod : **Mods → Import** et choisis le `.jar`, ou copie-le dans
