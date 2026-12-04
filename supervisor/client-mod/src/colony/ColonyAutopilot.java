@@ -17,7 +17,9 @@ import mindustry.game.Team;
 import mindustry.gen.Building;
 import mindustry.gen.Builderc;
 import mindustry.gen.Groups;
+import mindustry.gen.Player;
 import mindustry.gen.Unit;
+import mindustry.input.InputHandler;
 import mindustry.type.Item;
 import mindustry.type.ItemStack;
 import mindustry.type.Sector;
@@ -68,6 +70,12 @@ public final class ColonyAutopilot{
     private static boolean alphaCut;
     private static boolean returnToPlayer;
     private static boolean everDriven;
+    /** Unité-cœur prêtée en ce moment (null sinon). */
+    private static Unit lent;
+    /** Valeur d'origine de lent.spawnedByCore, remise au retour. */
+    private static boolean lentCoreSpawned;
+    /** Gestionnaire d'entrée sur lequel le verrou du prêt est posé. */
+    private static InputHandler lockedInput;
     private static int driveTicks;
     private static int minedAssist;
     private static int unitsCreated;
@@ -120,6 +128,8 @@ public final class ColonyAutopilot{
         alphaCut = false;
         everDriven = false;
         returnToPlayer = false;
+        lent = null;
+        lentCoreSpawned = false;
         driveTicks = 0;
         minedAssist = 0;
         divertTries = 0;
@@ -1229,10 +1239,14 @@ public final class ColonyAutopilot{
 
     private static void maintainCore(){
         if(!coreDriveWanted()){
-            if(alphaDriving) releaseCore(false);
+            if(alphaDriving || lent != null) releaseCore(false);
             return;
         }
-        Unit u = coreUnit();
+        if(lent != null && !lent.isValid()){
+            // L'unité prêtée est morte (ennemis, etc.) : le prêt s'arrête là.
+            lent = null;
+        }
+        Unit u = lent != null ? lent : coreUnit();
         if(u == null){
             alphaDriving = false;
             return;
@@ -1246,10 +1260,27 @@ public final class ColonyAutopilot{
         }
     }
 
+    /** Vrai tant que l'unité du joueur est prêtée à l'IA : ses touches ne la pilotent plus. */
+    public static boolean coreLent(){
+        Unit u = lent;
+        return u != null && u.isValid() && u.controller() instanceof ColonyCoreAI
+            && Vars.player != null && Vars.player.unit() == u;
+    }
+
     private static void grab(Unit u){
-        if(Vars.player != null && (Vars.player.unit() == u || Vars.player.unit() == null)){
-            returnToPlayer = true;
+        Player p = Vars.player;
+        // Le joueur récupère l'unité au retour s'il était dedans (ou s'il n'en avait pas).
+        returnToPlayer = p != null && (p.unit() == u || p.dead());
+        if(lent != u){
+            lent = u;
+            lentCoreSpawned = u.spawnedByCore;
         }
+        // Mindustry despawne au tick suivant toute unité sortie du noyau qui n'est plus
+        // pilotée par un joueur (UnitComp.update : spawnedByCore && !isPlayer() → unitDespawn).
+        // Le noyau refait alors un Alpha pour le joueur, qu'on reprenait aussitôt : boucle.
+        // Pendant le prêt, l'unité n'est donc plus marquée « du noyau ».
+        u.spawnedByCore = false;
+        hookInputLock();
         ColonyCoreAI ai = new ColonyCoreAI();
         u.controller(ai);
         ai.unit(u);
@@ -1257,19 +1288,40 @@ public final class ColonyAutopilot{
         everDriven = true;
     }
 
+    /** Bloque les déplacements clavier/souris sur l'unité prêtée, sinon ils annulent ceux de l'IA. */
+    private static void hookInputLock(){
+        try{
+            if(Vars.headless || Vars.control == null || Vars.control.input == null) return;
+            InputHandler input = Vars.control.input;
+            if(input == lockedInput) return;
+            input.addLock(ColonyAutopilot::coreLent);
+            lockedInput = input;
+        }catch(Throwable ignored){
+        }
+    }
+
     private static void releaseCore(boolean handed){
-        Unit u = coreUnit();
+        Unit u = lent != null && lent.isValid() ? lent : coreUnit();
+        if(u != null && u == lent){
+            u.spawnedByCore = lentCoreSpawned;
+        }
         if(u != null && u.controller() instanceof ColonyCoreAI){
             if(u instanceof Builderc){
                 ((Builderc)u).clearBuilding();
             }
-            boolean giveBack = Vars.player != null && (returnToPlayer || Vars.player.unit() == null || Vars.player.unit() == u);
+            Player p = Vars.player;
+            boolean giveBack = p != null && (returnToPlayer || p.dead() || p.unit() == u);
             if(giveBack){
                 try{
-                    Vars.player.unit(u);
+                    if(p.unit() == u){
+                        // Player.unit(u) ne fait rien si c'est déjà son unité : on rend la main directement.
+                        u.controller(p);
+                    }else{
+                        p.unit(u);
+                    }
                 }catch(Throwable t){
                     try{
-                        u.controller(Vars.player);
+                        u.controller(p);
                     }catch(Throwable ignored){
                         u.resetController();
                     }
@@ -1278,6 +1330,8 @@ public final class ColonyAutopilot{
                 u.resetController();
             }
         }
+        lent = null;
+        returnToPlayer = false;
         alphaDriving = false;
         if(handed) alphaHandedBack = true;
     }

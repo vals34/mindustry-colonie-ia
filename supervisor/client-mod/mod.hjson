@@ -6,6 +6,6 @@ minGameVersion: "160"
 hidden: true
 java: true
 main: "colony.ColonyBridgeMod"
-version: "0.5.0"
+version: "0.5.1"
 # hidden:true is required: Mods.getModStrings() omits hidden mods from ConnectPacket,
 # so a vanilla dedicated server will not kick this client for "Unnecessary mods."

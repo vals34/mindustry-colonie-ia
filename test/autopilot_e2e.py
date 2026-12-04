@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Pilotage hors ligne : placement, flux, items/min, usine, Alpha rendu, sans jdk.httpserver.
 
+Mode « coeur » : le joueur est dans l'Alpha sorti du noyau quand il arme Cœur ;
+Alpha doit être prêté une seule fois puis rendu, sans réapparaître en boucle.
+
 Carte headless type Ground Zero (pas d'unité au départ) sur le serveur officiel 160.8.
 """
 from __future__ import annotations
@@ -19,7 +22,7 @@ RESULTS = TEST / "results"
 SRC = TEST / "src"
 BUILD = TEST / "build"
 JAR = Path(os.environ.get("MINDUSTRY_SERVER_JAR", "/tmp/mindustry-160.8/server-release.jar"))
-MOD = ROOT / "dist" / "colony-bridge.jar"
+MOD = Path(os.environ.get("COLONY_MOD_JAR", str(ROOT / "dist" / "colony-bridge.jar")))
 
 
 def compile_tests() -> None:
@@ -166,6 +169,7 @@ def main() -> int:
     isolation = run_http_isolation()
     flow = run_mode("flow", "18742")
     alpha = run_mode("alpha", "18743")
+    coeur = run_mode("coeur", "18744")
     report = {
         "ok": (
             not https
@@ -174,6 +178,8 @@ def main() -> int:
             and (flow["result"] or {}).get("ok") is True
             and alpha["exit"] == 0
             and (alpha["result"] or {}).get("ok") is True
+            and coeur["exit"] == 0
+            and (coeur["result"] or {}).get("ok") is True
             and (flow.get("health") or {}).get("http") == "serversocket"
         ),
         "httpserverClasses": https,
@@ -193,13 +199,23 @@ def main() -> int:
             "failure": (alpha["result"] or {}).get("failure"),
         },
     }
+    report["coeurExit"] = coeur["exit"]
+    report["coeurSummary"] = {
+        "alphaDistinct": (coeur["result"] or {}).get("alphaDistinct"),
+        "playerRespawns": (coeur["result"] or {}).get("playerRespawns"),
+        "handedBack": ((coeur["result"] or {}).get("status") or {}).get("alphaHandedBack"),
+        "line": ((coeur["result"] or {}).get("status") or {}).get("alphaLine"),
+        "failure": (coeur["result"] or {}).get("failure"),
+    }
+    if coeur["exit"] != 0:
+        report["coeurLogTail"] = coeur["logTail"]
     if flow["exit"] != 0:
         report["flowLogTail"] = flow["logTail"]
     if alpha["exit"] != 0:
         report["alphaLogTail"] = alpha["logTail"]
     out = RESULTS / "autopilot-e2e.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("ok", "httpserverClasses", "flowExit", "alphaExit", "flowFailure", "flowSummary", "alphaSummary")}, ensure_ascii=False, indent=2))
+    print(json.dumps({k: report[k] for k in ("ok", "httpserverClasses", "flowExit", "alphaExit", "coeurExit", "flowFailure", "flowSummary", "alphaSummary", "coeurSummary")}, ensure_ascii=False, indent=2))
     print("écrit", out)
     return 0 if report["ok"] else 1
 

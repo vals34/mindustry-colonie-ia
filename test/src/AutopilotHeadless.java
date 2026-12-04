@@ -17,6 +17,7 @@ import mindustry.game.Rules;
 import mindustry.game.Team;
 import mindustry.gen.Building;
 import mindustry.gen.Groups;
+import mindustry.gen.Player;
 import mindustry.gen.Unit;
 import mindustry.net.Net;
 import mindustry.type.ItemStack;
@@ -30,7 +31,9 @@ import mindustry.world.blocks.units.UnitFactory;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Carte type Ground Zero (cuivre, plomb, charbon, sable, cœur, spawn),
@@ -43,6 +46,12 @@ public class AutopilotHeadless implements ApplicationListener{
     private int frames;
     private String failure = "";
     private boolean finished;
+    /** Mode « coeur » : identifiants des Alpha vus, et réapparitions du joueur. */
+    private final Set<Integer> alphaIds = new HashSet<>();
+    private int playerRespawns;
+    private int lastPlayerUnit = -1;
+    private int firstAlpha = -1;
+    private int handedAt = -1;
 
     public static void main(String[] args){
         String mode = args.length > 0 ? args[0] : "flow";
@@ -100,7 +109,7 @@ public class AutopilotHeadless implements ApplicationListener{
             Core.app.addListener(Vars.netServer = new mindustry.core.NetServer());
             new ColonyBridgeMod().init();
             setupWorld();
-            float boost = "alpha".equals(mode) ? 6f : 10f;
+            float boost = alphaLike() ? 6f : 10f;
             Time.setDeltaProvider(() -> boost);
         }catch(Throwable t){
             t.printStackTrace();
@@ -118,7 +127,7 @@ public class AutopilotHeadless implements ApplicationListener{
         rules.canGameOver = false;
         rules.attackMode = false;
         rules.unitCap = 48;
-        rules.buildSpeedMultiplier = "alpha".equals(mode) ? 50f : 1f;
+        rules.buildSpeedMultiplier = alphaLike() ? 50f : 1f;
         rules.waveSpacing = 60f * 600f;
         rules.defaultTeam = Team.sharded;
         rules.loadout.clear();
@@ -143,6 +152,46 @@ public class AutopilotHeadless implements ApplicationListener{
                 UnitTypes.alpha.buildRange = Math.max(UnitTypes.alpha.buildRange, 220f);
                 Unit u = UnitTypes.alpha.spawn(Team.sharded, core.x + 24f, core.y);
                 System.out.println("alphaSpawn=" + (u != null));
+            }
+            ColonyAutopilot.engageFull();
+            if(!ColonyAutopilot.alphaAllowed()){
+                ColonyAutopilot.toggleAlpha();
+            }
+        }else if("coeur".equals(mode)){
+            // Comme en jeu : le joueur est dans l'Alpha sorti du noyau
+            // (spawnedByCore = true), puis il arme le bouton Cœur.
+            if(core != null){
+                UnitTypes.alpha.buildRange = Math.max(UnitTypes.alpha.buildRange, 220f);
+                if(Vars.player == null) Vars.player = Player.create();
+                // Sans Control (headless), GlobalVars.update plante dès que Vars.player existe :
+                // on lui masque le joueur le temps de sa mise à jour.
+                final mindustry.logic.GlobalVars base = Vars.logicVars;
+                Vars.logicVars = new mindustry.logic.GlobalVars(){
+                    @Override
+                    public void update(){
+                        Player p = Vars.player;
+                        Vars.player = null;
+                        try{
+                            base.update();
+                        }finally{
+                            Vars.player = p;
+                        }
+                    }
+                };
+                Vars.player.team(Team.sharded);
+                Vars.player.name = "val";
+                Vars.player.add();
+                core.requestSpawn(Vars.player);
+                Unit u = Vars.player.unit();
+                boolean ok = u != null && u.isValid() && u.type == UnitTypes.alpha;
+                System.out.println("playerAlpha=" + ok + " spawnedByCore=" + (ok && u.spawnedByCore));
+                if(ok){
+                    firstAlpha = u.id;
+                    lastPlayerUnit = u.id;
+                }else{
+                    fail("pas d'Alpha joueur au noyau");
+                    return;
+                }
             }
             ColonyAutopilot.engageFull();
             if(!ColonyAutopilot.alphaAllowed()){
@@ -181,7 +230,11 @@ public class AutopilotHeadless implements ApplicationListener{
     public void update(){
         if(finished || !booted) return;
         frames++;
-        int limit = "alpha".equals(mode) ? 60 * 100 : 60 * 150;
+        if("coeur".equals(mode)){
+            trackAlpha();
+            if(finished) return;
+        }
+        int limit = alphaLike() ? 60 * 100 : 60 * 150;
         String cap = System.getenv("COLONY_MAX_FRAMES");
         if(cap != null && !cap.isBlank()){
             try{
@@ -202,7 +255,46 @@ public class AutopilotHeadless implements ApplicationListener{
         }
     }
 
+    private boolean alphaLike(){
+        return "alpha".equals(mode) || "coeur".equals(mode);
+    }
+
+    /** Détecte la boucle : chaque nouvel Alpha ou chaque réapparition du joueur au noyau. */
+    private void trackAlpha(){
+        if(Groups.unit != null){
+            for(Unit u : Groups.unit){
+                if(u != null && !u.dead && u.team == Team.sharded && u.type == UnitTypes.alpha) alphaIds.add(u.id);
+            }
+        }
+        Unit pu = Vars.player == null ? null : Vars.player.unit();
+        if(pu != null && pu.isValid() && pu.id != lastPlayerUnit){
+            if(lastPlayerUnit != -1) playerRespawns++;
+            lastPlayerUnit = pu.id;
+        }
+        if(alphaIds.size() > 3 || playerRespawns > 2){
+            failure = "boucle : " + alphaIds.size() + " Alpha différents, " + playerRespawns + " réapparitions au noyau";
+            logProgress();
+            finish(false);
+        }
+    }
+
     private boolean success(){
+        if("coeur".equals(mode)){
+            Unit pu = Vars.player == null ? null : Vars.player.unit();
+            int drills = ColonyMason.count(Blocks.mechanicalDrill);
+            if(ColonyAutopilot.alphaHandedBack() && handedAt < 0) handedAt = frames;
+            // Après le retour, Alpha doit rester au joueur (ni repris, ni despawné) quelques secondes.
+            if(handedAt < 0 || frames - handedAt < 300) return false;
+            return ColonyAutopilot.everDriven()
+                && ColonyAutopilot.alphaHandedBack()
+                && !ColonyAutopilot.alphaDriving()
+                && drills >= 1
+                && alphaIds.size() == 1
+                && playerRespawns == 0
+                && pu != null && pu.isValid() && pu.id == firstAlpha
+                && pu.controller() == Vars.player
+                && pu.spawnedByCore;
+        }
         if("alpha".equals(mode)){
             int drills = ColonyMason.count(Blocks.mechanicalDrill);
             return ColonyAutopilot.everDriven()
@@ -314,6 +406,8 @@ public class AutopilotHeadless implements ApplicationListener{
             + ",\"frames\":" + frames
             + ",\"failure\":" + quote(ok ? "" : failure)
             + ",\"unitsAlive\":" + countProduced()
+            + ",\"alphaDistinct\":" + alphaIds.size()
+            + ",\"playerRespawns\":" + playerRespawns
             + ",\"status\":" + status
             + ",\"audit\":" + audit
             + "}";
