@@ -18,6 +18,11 @@ public class ColonyBridgeMod extends Mod{
     public static final String BIND = "127.0.0.1";
 
     private LocalApi api;
+    private static int apiPort = DEFAULT_PORT;
+
+    public static int apiPort(){
+        return apiPort;
+    }
     private boolean connectScheduled;
 
     @Override
@@ -31,6 +36,7 @@ public class ColonyBridgeMod extends Mod{
         }catch(Exception ignored){
         }
 
+        apiPort = port;
         api = new LocalApi(BIND, port);
         try{
             api.start();

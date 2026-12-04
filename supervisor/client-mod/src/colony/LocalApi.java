@@ -33,6 +33,9 @@ import java.util.concurrent.TimeUnit;
  * POST /colony/autopilot — {"enabled":true|false} gestion complète hors ligne
  * POST /colony/alpha — {"enabled":true|false} autorise Alpha/Evoke au lancement
  * GET  /colony/schematic
+ * GET  /panel/state   — état résumé pour la fenêtre externe (+ battement de cœur)
+ * POST /panel/action  — {"action":"deploy|manage|core|pause|resume|ingame|auto-on|auto-off"}
+ * POST /panel/bye     — la fenêtre externe se ferme
  */
 public class LocalApi{
     private final String bind;
@@ -250,6 +253,30 @@ public class LocalApi{
                 }));
                 return;
             }
+            if("/panel/state".equals(path)){
+                if(!"GET".equals(method)){
+                    writeResponse(client, 405, "{\"ok\":false,\"error\":\"method\"}");
+                    return;
+                }
+                ColonyHud.panelHeartbeat();
+                writeResponse(client, 200, runOnGameThread(ColonyHud::panelJson));
+                return;
+            }
+            if("/panel/action".equals(path)){
+                if(!"POST".equals(method)){
+                    writeResponse(client, 405, "{\"ok\":false,\"error\":\"method\"}");
+                    return;
+                }
+                ColonyHud.panelHeartbeat();
+                final String action = actionName(body);
+                writeResponse(client, 200, runOnGameThread(() -> ColonyHud.panelAction(action)));
+                return;
+            }
+            if("/panel/bye".equals(path)){
+                ColonyHud.panelBye();
+                writeResponse(client, 200, "{\"ok\":true}");
+                return;
+            }
             if("/colony/schematic".equals(path)){
                 if(!"GET".equals(method)){
                     writeResponse(client, 405, "{\"ok\":false,\"error\":\"method\"}");
@@ -275,6 +302,20 @@ public class LocalApi{
             Log.err("[colony-bridge] " + path, e);
             writeResponse(client, 500, "{\"ok\":false,\"error\":" + StateSnapshot.quote(String.valueOf(e.getMessage())) + "}");
         }
+    }
+
+    /** Lit {"action":"..."} sans dépendance JSON. */
+    static String actionName(String body){
+        if(body == null) throw new IllegalArgumentException("action manquante");
+        String flat = body.replace(" ", "");
+        int i = flat.indexOf("\"action\":\"");
+        if(i < 0) throw new IllegalArgumentException("action manquante");
+        int start = i + 10;
+        int end = flat.indexOf('"', start);
+        if(end < 0) throw new IllegalArgumentException("action manquante");
+        String a = flat.substring(start, end).toLowerCase(Locale.ROOT);
+        if(!a.matches("[a-z-]{1,20}")) throw new IllegalArgumentException("action invalide");
+        return a;
     }
 
     static boolean enabledFlag(String body, boolean defaultValue){

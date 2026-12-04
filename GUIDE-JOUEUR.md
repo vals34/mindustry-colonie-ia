@@ -7,7 +7,7 @@ Compatible avec la **dernière version officielle : Mindustry 8, build 160.8**
 (itch.io : https://anuke.itch.io/mindustry — aussi sur
 https://github.com/Anuken/Mindustry/releases/tag/v160.8, publiée le
 18 novembre 2026). Vérifie dans le jeu : `Menu → About` doit afficher
-**160.8**. Le mod `colony-bridge` 0.4.0 est compilé pour ce build (Java 17+).
+**160.8**. Le mod `colony-bridge` 0.5.0 est compilé pour ce build (Java 17+).
 
 En **partie locale** (solo ou hôte), le bouton **Colonie IA** active une
 **IA Java directe** (reine, phéromones, postures avec hystérésis, évaporation).
@@ -22,10 +22,10 @@ revient au schéma mlog, jouable sur Serpulo si la logique est autorisée
 ## Installation automatique sous Linux
 
 Le script `scripts/install-linux.sh` installe le jar officiel Mindustry **160.8**
-(SHA-256 vérifié), le mod `colony-bridge` 0.4.0 dans
+(SHA-256 vérifié), le mod `colony-bridge` 0.5.0 dans
 `~/.local/share/Mindustry/mods/` (et dans le dossier Steam s’il existe),
-le schéma dans `~/.local/share/Mindustry/schematics/`, un lanceur
-`~/.local/bin/mindustry` et une entrée de menu. Un JRE 17+ est installé
+le schéma dans `~/.local/share/Mindustry/schematics/`, les lanceurs
+`~/.local/bin/mindustry` et `~/.local/bin/colonie-ia`, et les entrées de menu. Un JRE 17+ est installé
 seulement s’il manque (sudo alors uniquement).
 
 Le dépôt est privé : lance le script depuis une copie du dépôt, ou depuis
@@ -45,17 +45,19 @@ Ensuite, dans le jeu : `Menu → About` doit afficher **160.8**, puis
 1. Installe **Mindustry 160.8** depuis [itch.io](https://anuke.itch.io/mindustry)
    ou la [release GitHub v160.8](https://github.com/Anuken/Mindustry/releases/tag/v160.8).
    Dans le jeu : `Menu → About` → build 160.8.
-2. Télécharge `colony-bridge.jar` depuis la
-   [release GitHub v0.4.0](https://github.com/vals34/mindustry-colonie-ia/releases/tag/v0.4.0)
-   (dépôt privé : connecte-toi avec le compte qui y a accès).
+2. Prends `colony-bridge.jar` **0.5.0** dans `dist/` de ce dépôt (ou une
+   release GitHub plus récente, si elle existe). Le dépôt est privé :
+   connecte-toi avec le compte qui y a accès.
 3. Installe le mod : **Mods → Import** et choisis le `.jar`, ou copie-le dans
    le dossier mods du jeu, puis relance Mindustry.
    - Linux : `~/.local/share/Mindustry/mods/`
    - Windows : `%APPDATA%\Mindustry\mods\`
    - macOS : `~/Library/Application Support/Mindustry/mods/`
    - Steam : tu peux aussi ouvrir le dossier via les propriétés du jeu.
-4. Ouvre une mission ou une partie custom, clique **Colonie IA** (haut gauche).
-   Rien ne démarre tout seul.
+4. Ouvre une mission ou une partie custom. Un marqueur **Colonie IA** reste
+   en bas à gauche. La fenêtre externe s’ouvre avec le jeu (réglage
+   « Ouvrir avec le jeu »). Un clic sur le marqueur rouvre le panneau en jeu.
+   Le pilotage, lui, ne démarre pas tout seul.
 5. **Poser** pilote les unités déjà construites. **Gérer** lance la gestion
    hors ligne de la base. **Cœur** est optionnel et reste éteint tant que tu
    ne le presses pas. **Pause** coupe tout, y compris Alpha ou Evoke s’ils
