@@ -146,7 +146,7 @@
       "type": "logic-processor",
       "enabled": true,
       "efficiency": 1,
-      "accumulator": 8.148765563964844,
+      "accumulator": 7.301369667053223,
       "ipt": 8,
       "added": true,
       "x": 348,
@@ -176,7 +176,7 @@
       "type": "logic-processor",
       "enabled": true,
       "efficiency": 1,
-      "accumulator": 8.148765563964844,
+      "accumulator": 7.301369667053223,
       "ipt": 8,
       "added": true,
       "x": 372,
@@ -202,7 +202,7 @@
       "type": "logic-processor",
       "enabled": true,
       "efficiency": 1,
-      "accumulator": 8.148765563964844,
+      "accumulator": 7.301369667053223,
       "ipt": 8,
       "added": true,
       "x": 396,
@@ -223,7 +223,7 @@
       "codeLen": 2297
     },
     "pausedEnd": false,
-    "tickEnd": 378.56389043852687,
+    "tickEnd": 379.4007244538516,
     "memoryRaw": [
       2,
       0,
@@ -286,7 +286,7 @@
       1,
       0
     ],
-    "timeDelta": 1.0046563148498535
+    "timeDelta": 0.9780594706535339
   },
   "spawned": {
     "mono": 0,
@@ -379,7 +379,7 @@
     "unitsSample": []
   },
   "last": {
-    "tick": 378.56389043852687,
+    "tick": 379.4007244538516,
     "items": {
       "copper": 1000,
       "lead": 1000,
@@ -555,7 +555,7 @@
       "unitsSample": []
     },
     {
-      "tick": 78.56749526783824,
+      "tick": 79.37954114191234,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -638,7 +638,7 @@
       "unitsSample": []
     },
     {
-      "tick": 138.55708978697658,
+      "tick": 139.37776671163738,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -721,7 +721,7 @@
       "unitsSample": []
     },
     {
-      "tick": 198.56036071106791,
+      "tick": 199.37747381441295,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -804,7 +804,7 @@
       "unitsSample": []
     },
     {
-      "tick": 258.56427727267146,
+      "tick": 259.38110701553524,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -887,7 +887,7 @@
       "unitsSample": []
     },
     {
-      "tick": 318.56104950234294,
+      "tick": 319.3770202230662,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -970,7 +970,7 @@
       "unitsSample": []
     },
     {
-      "tick": 378.56389043852687,
+      "tick": 379.4007244538516,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -1053,7 +1053,7 @@
       "unitsSample": []
     },
     {
-      "tick": 378.56389043852687,
+      "tick": 379.4007244538516,
       "items": {
         "copper": 1000,
         "lead": 1000,
@@ -1160,6 +1160,6 @@
     "firstEnemyLossSec": null,
     "firstCoreDamageTicks": null,
     "firstCoreDamageSec": null,
-    "sampleEvery": 78.56749526783824
+    "sampleEvery": 79.37954114191234
   }
 }

@@ -42,7 +42,7 @@ import java.util.Locale;
  */
 public final class ColonyAutopilot{
     public enum Mode{
-        OFF, BOOTSTRAP, FULL
+        OFF, BOOTSTRAP, FULL, AUTONOMOUS
     }
 
     public static final class Result{
@@ -64,6 +64,7 @@ public final class ColonyAutopilot{
     private static boolean hooked;
     private static Mode mode = Mode.OFF;
     private static boolean paused;
+    private static boolean autoStartPending;
     private static boolean alphaAllowed;
     private static boolean alphaDriving;
     private static boolean alphaHandedBack;
@@ -135,7 +136,20 @@ public final class ColonyAutopilot{
         divertTries = 0;
         based = false;
         for(int i = 0; i < spent.length; i++) spent[i] = 0;
-        if(mode == Mode.OFF) phase = "inactif";
+        ColonyBotBrain.reset();
+        // Auto-engagement zéro clic dès que la partie démarre (désactivable via COLONY_AUTOSTART=0)
+        String auto = null;
+        try{
+            auto = System.getenv("COLONY_AUTOSTART");
+        }catch(Throwable ignored){
+        }
+        autoStartPending = !"0".equals(auto);
+        if(autoStartPending && ColonyLocal.isLocal() && Vars.state != null && Vars.state.isGame()){
+            autoStartPending = false;
+            engageAutonomous();
+        }else if(mode == Mode.OFF){
+            phase = "inactif";
+        }
     }
 
     public static Mode mode(){
@@ -175,12 +189,26 @@ public final class ColonyAutopilot{
     }
 
     /** Vrai seulement pendant le lancement, si le bouton Cœur est armé. */
+    public static boolean isAutonomous(){
+        return mode == Mode.AUTONOMOUS && !paused && ColonyLocal.isLocal();
+    }
+
     public static boolean coreDriveWanted(){
+        if(mode == Mode.AUTONOMOUS){
+            return !paused && ColonyLocal.isLocal();
+        }
         return alphaAllowed && !alphaHandedBack && !paused && mode != Mode.OFF && ColonyLocal.isLocal();
     }
 
     public static boolean useCoreBuilder(){
+        if(mode == Mode.AUTONOMOUS){
+            return coreDriveWanted() && coreUnit() != null;
+        }
         return coreDriveWanted() && coreUnit() != null && !bootstrapReady();
+    }
+
+    static void setPhase(String p){
+        if(p != null) phase = p;
     }
 
     public static Unit coreUnit(){
@@ -230,7 +258,34 @@ public final class ColonyAutopilot{
         return gained / minutes;
     }
 
+    public static Result engageAutonomous(){
+        Result r = new Result();
+        if(Vars.state == null || !Vars.state.isGame()){
+            r.error = "pas-en-partie";
+            r.message = "Lance une mission avant d'activer le bot autonome.";
+            return r;
+        }
+        if(!ColonyLocal.isLocal()){
+            r.error = "distant";
+            r.message = "Le bot autonome ne fonctionne qu'en partie locale.";
+            return r;
+        }
+        init();
+        mode = Mode.AUTONOMOUS;
+        alphaAllowed = true;
+        alphaHandedBack = false;
+        alphaCut = false;
+        paused = false;
+        ColonyControl.activate();
+        phase = "démarrage autonome";
+        r.ok = true;
+        r.message = "Bot autonome v1 activé (zéro intervention) : Alpha mine, construit, défend, produit des unités et attaque.";
+        Log.info("[colony-bridge] bot autonome v1 activé");
+        return r;
+    }
+
     public static Result engageFull(){
+        autoStartPending = false;
         Result r = new Result();
         if(Vars.state == null || !Vars.state.isGame()){
             r.error = "pas-en-partie";
@@ -269,6 +324,7 @@ public final class ColonyAutopilot{
     }
 
     public static Result toggleAlpha(){
+        autoStartPending = false;
         Result r = new Result();
         if(Vars.state == null || !Vars.state.isGame()){
             r.error = "pas-en-partie";
@@ -325,6 +381,10 @@ public final class ColonyAutopilot{
 
     private static void tick(){
         if(Vars.state == null || !Vars.state.isGame()) return;
+        if(autoStartPending && mode == Mode.OFF && ColonyLocal.isLocal()){
+            autoStartPending = false;
+            engageAutonomous();
+        }
         if(mode == Mode.OFF && !alphaAllowed) return;
         if(!ColonyLocal.isLocal()){
             if(alphaDriving) releaseCore(false);
@@ -344,7 +404,8 @@ public final class ColonyAutopilot{
             return;
         }
         if(ticks % 8 != 0) return;
-        if(useCoreBuilder() && queuedPlans() >= 8){
+        int planCap = mode == Mode.AUTONOMOUS ? 16 : 8;
+        if(useCoreBuilder() && queuedPlans() >= planCap){
             phase = "Alpha construit";
             refreshAlphaLine();
             return;
@@ -362,8 +423,12 @@ public final class ColonyAutopilot{
             refreshAlphaLine();
             return;
         }
-        actSerpulo();
-        maybeRelease();
+        if(mode == Mode.AUTONOMOUS){
+            ColonyBotBrain.step();
+        }else{
+            actSerpulo();
+            maybeRelease();
+        }
         refreshAlphaLine();
     }
 
@@ -478,7 +543,7 @@ public final class ColonyAutopilot{
         phase = "entretien";
     }
 
-    private static void silenceLeak(Building consumer, Item item, Block avoid){
+    static void silenceLeak(Building consumer, Item item, Block avoid){
         if(consumer == null || Vars.world == null) return;
         int size = consumer.block.size;
         int o = -(size - 1) / 2;
@@ -504,7 +569,7 @@ public final class ColonyAutopilot{
     }
 
     /** Un ingrédient ne doit pas remplir le four et bloquer l'autre. */
-    private static void unclog(Building building, Item flooded, Item needed){
+    static void unclog(Building building, Item flooded, Item needed){
         if(building == null || building.items == null || flooded == null || needed == null) return;
         int cap = Math.max(1, building.block.itemCapacity);
         if(building.items.get(flooded) >= cap - 1 && building.items.get(needed) == 0){
@@ -512,32 +577,38 @@ public final class ColonyAutopilot{
         }
     }
 
-    private static boolean stepDrills(Item item, int target){
+    static boolean stepDrills(Item item, int target){
         int before = ColonyMason.countDrillsFor(item);
         if(before >= target || before >= cap(item)) return false;
-        return ensureDrills(item, target, 1) < 1 && ColonyMason.countDrillsFor(item) > before;
+        int beforePlans = ColonyMason.plansQueued();
+        return ensureDrills(item, target, 1) < 1
+            && (ColonyMason.countDrillsFor(item) > before || ColonyMason.plansQueued() > beforePlans);
     }
 
-    private static boolean stepLink(Item item){
+    static boolean stepLink(Item item){
         if(item == null) return false;
         Building drill = unbelted(item);
         if(drill == null) return false;
         return ColonyMason.connectDrill(drill, item);
     }
 
-    private static boolean stepFeedGenerators(){
+    static boolean stepFeedGenerators(){
         if(Groups.build == null) return false;
         for(Building b : Groups.build){
             if(b == null || b.team != ColonyMason.team() || b.block != Blocks.combustionGenerator) continue;
             if(fed(b, Items.coal)) continue;
-            int before = ColonyMason.directPlaced();
-            feed(Items.coal, b, 2, 1);
-            return ColonyMason.directPlaced() > before || fed(b, Items.coal);
+            int before = ColonyMason.directPlaced() + ColonyMason.plansQueued();
+            for(int s = 0; s < 4; s++){
+                feed(Items.coal, b, s, 1);
+                if((ColonyMason.directPlaced() + ColonyMason.plansQueued()) > before || fed(b, Items.coal)){
+                    return true;
+                }
+            }
         }
         return false;
     }
 
-    private static boolean placeGenerator(Building anchor){
+    static boolean placeGenerator(Building anchor){
         int[][] offs = {{-4, 0}, {-4, 1}, {-5, 0}, {-3, -2}, {-6, 1}, {0, -4}, {4, 0}};
         for(int i = 0; i < offs.length; i++){
             int x = anchor.tileX() + offs[i][0];
@@ -549,7 +620,7 @@ public final class ColonyAutopilot{
         return spot != null && ColonyMason.placeBlock(Blocks.combustionGenerator, spot[0], spot[1], 0);
     }
 
-    private static boolean placeNode(Building anchor){
+    static boolean placeNode(Building anchor){
         int[][] offs = {{-4, -2}, {-3, 2}, {-5, -1}, {-2, -3}, {-6, -2}, {-4, 3}, {2, -4}};
         for(int i = 0; i < offs.length; i++){
             int x = anchor.tileX() + offs[i][0];
@@ -599,11 +670,13 @@ public final class ColonyAutopilot{
         return budget;
     }
 
-    private static int feed(Item item, Building consumer, int side, int budget){
+    static int feed(Item item, Building consumer, int side, int budget){
         if(budget <= 0 || consumer == null || item == null) return budget;
         if(fed(consumer, item)) return budget;
-        int[] cell = freeSide(consumer, side);
-        if(cell == null) cell = freeSide(consumer, (side + 1) & 3);
+        int[] cell = null;
+        for(int t = 0; t < 4 && cell == null; t++){
+            cell = freeSide(consumer, (side + t) & 3);
+        }
         if(cell == null) return budget;
         Building drill = unbelted(item);
         if(drill == null){
@@ -624,22 +697,25 @@ public final class ColonyAutopilot{
         return budget;
     }
 
-    private static int exportOutput(Building crafter, Item product, int budget){
+    static int exportOutput(Building crafter, Item product, int budget){
         if(budget <= 0 || crafter == null || product == null) return budget;
         if(outputReaches(crafter, product)) return budget;
+        int size = Math.max(1, crafter.block.size);
         for(int turn = 0; turn < 4; turn++){
             int side = (crafter.rotation + turn) & 3;
-            int[] cell = ColonyMason.outside(crafter, side, 0);
-            if(cell == null) continue;
-            if(ColonyMason.routeToCore(product, cell[0], cell[1]) || ColonyMason.extendToCore(product, cell[0], cell[1])){
-                budget--;
-                return budget;
+            for(int along = 0; along < size; along++){
+                int[] cell = ColonyMason.outside(crafter, side, along);
+                if(cell == null) continue;
+                if(ColonyMason.routeToCore(product, cell[0], cell[1]) || ColonyMason.extendToCore(product, cell[0], cell[1])){
+                    budget--;
+                    return budget;
+                }
             }
         }
         return budget;
     }
 
-    private static boolean outputReaches(Building crafter, Item product){
+    static boolean outputReaches(Building crafter, Item product){
         if(crafter == null || product == null || crafter.block == null) return false;
         int size = crafter.block.size;
         int o = -(size - 1) / 2;
@@ -708,7 +784,7 @@ public final class ColonyAutopilot{
     }
 
     /** Côté de sortie libre : l'unité doit pouvoir quitter l'usine. */
-    private static int openFront(Block block, int x, int y){
+    static int openFront(Block block, int x, int y){
         if(block == null || Vars.world == null) return -1;
         int size = block.size;
         int o = -(size - 1) / 2;
@@ -749,7 +825,7 @@ public final class ColonyAutopilot{
     }
 
     /** Routeur sur une ligne qui va déjà au cœur, collé à l'usine, pour qu'elle reçoive sa part. */
-    private static boolean branchToFactory(Building factory, Item item){
+    static boolean branchToFactory(Building factory, Item item){
         if(factory == null || item == null || factory.block == null) return false;
         if(!ColonyMason.placeable(Blocks.router)) return false;
         if(factory.items != null && factory.items.get(item) > 0) return false;
@@ -944,7 +1020,7 @@ public final class ColonyAutopilot{
     }
 
     /** Un nœud intermédiaire si l'usine est hors de portée du réseau déjà posé. */
-    private static void ensurePowerReach(Building target){
+    static void ensurePowerReach(Building target){
         if(target == null || !ColonyMason.placeable(Blocks.powerNode)) return;
         if(!(Blocks.powerNode instanceof PowerNode)) return;
         PowerNode pn = (PowerNode)Blocks.powerNode;
@@ -957,16 +1033,20 @@ public final class ColonyAutopilot{
             src[0] = b.tileX();
             src[1] = b.tileY();
         });
-        if(!near[0] && src[0] >= 0){
-            int mx = (src[0] + target.tileX()) / 2;
-            int my = (src[1] + target.tileY()) / 2;
-            int[] spot = ColonyMason.findSpot(Blocks.powerNode, mx, my, 3, false);
-            if(spot != null) ColonyMason.placeBlock(Blocks.powerNode, spot[0], spot[1], 0);
+        if(!near[0]){
+            if(src[0] >= 0){
+                int mx = (src[0] + target.tileX()) / 2;
+                int my = (src[1] + target.tileY()) / 2;
+                int[] spot = ColonyMason.findSpot(Blocks.powerNode, mx, my, 4, false);
+                if(spot != null) ColonyMason.placeBlock(Blocks.powerNode, spot[0], spot[1], 0);
+            }else{
+                placeNode(target);
+            }
         }
         relinkAll();
     }
 
-    private static void relinkAll(){
+    static void relinkAll(){
         ColonyMason.eachPlaced(b -> {
             if(b.block instanceof PowerNode) ColonyMason.relink(b);
         });
@@ -1003,7 +1083,7 @@ public final class ColonyAutopilot{
     }
 
     /** Usine collée à une ligne du bon item qui va déjà au cœur, sur un tronçon qu'un routeur peut piquer. */
-    private static int[] spotOnFlow(Block block, Item item){
+    static int[] spotOnFlow(Block block, Item item){
         if(block == null || item == null || Vars.world == null) return null;
         CoreBlock.CoreBuild core = ColonyMason.core();
         int best = Integer.MAX_VALUE;
@@ -1067,7 +1147,7 @@ public final class ColonyAutopilot{
         return budget;
     }
 
-    private static void configureFactories(){
+    static void configureFactories(){
         if(Groups.build == null) return;
         int monos = countUnits(UnitTypes.mono);
         int flares = countUnits(UnitTypes.flare);
@@ -1424,7 +1504,7 @@ public final class ColonyAutopilot{
         return powered;
     }
 
-    private static boolean placeNearOre(Block block, Item ore, int rotation){
+    static boolean placeNearOre(Block block, Item ore, int rotation){
         CoreBlock.CoreBuild core = ColonyMason.core();
         if(core == null || !ColonyMason.canAfford(block)) return false;
         int px = core.tileX(), py = core.tileY();
@@ -1492,7 +1572,7 @@ public final class ColonyAutopilot{
         return false;
     }
 
-    private static boolean fed(Building consumer, Item item){
+    static boolean fed(Building consumer, Item item){
         int size = consumer.block.size;
         int o = -(size - 1) / 2;
         for(int dx = 0; dx < size; dx++){
@@ -1610,7 +1690,7 @@ public final class ColonyAutopilot{
         return b == null ? null : b.block;
     }
 
-    private static float[] threatPoint(CoreBlock.CoreBuild core){
+    static float[] threatPoint(CoreBlock.CoreBuild core){
         float sx = core.x, sy = core.y - 12f * 8f;
         int n = 0;
         try{
@@ -1688,17 +1768,17 @@ public final class ColonyAutopilot{
         return ColonyPlanet.isErekir() ? "Evoke" : "Alpha";
     }
 
-    private static int rotTowardTile(int x, int y, int tx, int ty){
+    static int rotTowardTile(int x, int y, int tx, int ty){
         int dx = tx - x, dy = ty - y;
         if(Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 0 : 2;
         return dy >= 0 ? 1 : 3;
     }
 
-    private static int dx(int rot){
+    static int dx(int rot){
         return rot == 0 ? 1 : rot == 2 ? -1 : 0;
     }
 
-    private static int dy(int rot){
+    static int dy(int rot){
         return rot == 1 ? 1 : rot == 3 ? -1 : 0;
     }
 

@@ -113,5 +113,13 @@
     "line": "Cœur : Alpha rendu au joueur. La base de départ est posée.",
     "plansQueued": 128,
     "failure": ""
+  },
+  "coeurExit": 0,
+  "coeurSummary": {
+    "alphaDistinct": 1,
+    "playerRespawns": 0,
+    "handedBack": true,
+    "line": "Cœur : Alpha rendu au joueur. La base de départ est posée.",
+    "failure": ""
   }
 }

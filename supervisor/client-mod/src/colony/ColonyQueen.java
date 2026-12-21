@@ -41,6 +41,9 @@ public final class ColonyQueen{
     public float coreX, coreY, coreHpFrac = 1f;
     public int stockA, stockB, stockSi; // Cu/Be, Pb/C, Si
     public int unitsControlled;
+    public int combatUnits;
+    public boolean hasEnemyCore;
+    public float enemyCoreX, enemyCoreY;
     public int stanceChanges;
     public int enemySightings;
     public int itemsDelivered;
@@ -62,6 +65,9 @@ public final class ColonyQueen{
             pheromoneAge[i] = 0;
         }
         unitsControlled = 0;
+        combatUnits = 0;
+        hasEnemyCore = false;
+        enemyCoreX = enemyCoreY = 0f;
         stanceChanges = 0;
         enemySightings = 0;
         itemsDelivered = 0;
@@ -93,6 +99,7 @@ public final class ColonyQueen{
 
         evictPheromones();
         scanThreat(team, core);
+        scanStrategic(team, core);
         updateStance();
         updateNeeds();
         tickItemsPerMin();
@@ -222,20 +229,57 @@ public final class ColonyQueen{
                 calmTicks = 0;
             }
         }else if(stance == STANCE_ECONOMY){
-            // raid opportuniste si une phéromone persiste et que le cœur va bien
+            // Raid autonome dès qu'une escouade de combat est prête et que la base est calme
             int dir = strongestDir();
-            if(dir >= 0 && threat == 0 && coreHpFrac > 0.8f && pheromone[dir] > 0.4f && ticks > 10 * 60){
+            boolean enemyCoreRaid = hasEnemyCore && combatUnits >= 3 && threat == 0 && coreHpFrac > 0.7f;
+            boolean pheromoneRaid = dir >= 0 && threat == 0 && coreHpFrac > 0.8f && pheromone[dir] > 0.4f && ticks > 10 * 60;
+            if(enemyCoreRaid || pheromoneRaid){
                 stance = STANCE_RAID;
             }
         }else if(stance == STANCE_RAID){
             if(threat >= 2 || coreHpFrac < 0.6f){
                 stance = STANCE_DEFENSE;
                 calmTicks = 0;
-            }else if(strongestDir() < 0){
+            }else if(!hasEnemyCore && strongestDir() < 0){
+                stance = STANCE_ECONOMY;
+            }else if(hasEnemyCore && combatUnits == 0){
                 stance = STANCE_ECONOMY;
             }
         }
         if(stance != prev) stanceChanges++;
+    }
+
+    private void scanStrategic(Team team, CoreBuild core){
+        hasEnemyCore = false;
+        enemyCoreX = enemyCoreY = 0f;
+        combatUnits = 0;
+        if(team == null) return;
+        float cx = core != null ? core.x : coreX;
+        float cy = core != null ? core.y : coreY;
+        float bestD = Float.MAX_VALUE;
+        for(Team t : Team.all){
+            if(t == team || t.cores() == null) continue;
+            for(int i = 0; i < t.cores().size; i++){
+                CoreBuild ec = t.cores().get(i);
+                if(ec == null || !ec.isValid()) continue;
+                float d = (ec.x - cx) * (ec.x - cx) + (ec.y - cy) * (ec.y - cy);
+                if(d < bestD){
+                    bestD = d;
+                    hasEnemyCore = true;
+                    enemyCoreX = ec.x;
+                    enemyCoreY = ec.y;
+                }
+            }
+        }
+        if(Groups.unit != null){
+            for(Unit u : Groups.unit){
+                if(u == null || u.dead || u.team != team || u.type == null) continue;
+                if(ColonyControl.isCoreUnit(u.type)) continue;
+                if(u.type.weapons != null && !u.type.weapons.isEmpty() && u.type != mindustry.content.UnitTypes.mono){
+                    combatUnits++;
+                }
+            }
+        }
     }
 
     private void updateNeeds(){

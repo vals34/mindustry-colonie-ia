@@ -1,25 +1,45 @@
 package colony;
 
+import mindustry.Vars;
+import mindustry.content.Blocks;
+import mindustry.content.Items;
+import mindustry.entities.Units;
 import mindustry.entities.units.AIController;
 import mindustry.entities.units.BuildPlan;
+import mindustry.game.Teams;
 import mindustry.gen.Building;
 import mindustry.gen.Builderc;
 import mindustry.gen.Call;
+import mindustry.gen.Groups;
+import mindustry.gen.Teamc;
 import mindustry.gen.Unit;
 import mindustry.type.Item;
+import mindustry.type.ItemStack;
+import mindustry.world.Build;
 import mindustry.world.Tile;
+import mindustry.world.blocks.ConstructBlock;
+import mindustry.world.blocks.defense.Wall;
+import mindustry.world.blocks.defense.turrets.ItemTurret;
+import mindustry.world.blocks.defense.turrets.Turret;
+import mindustry.world.blocks.production.GenericCrafter;
+import mindustry.world.blocks.units.UnitFactory;
 
 import static mindustry.Vars.indexer;
 
 /**
- * Pilote l'unité-cœur (Alpha, ou Evoke) uniquement pendant le lancement.
- * Construit la file de plans, sinon mine vers le cœur. Jamais laissé en place
- * une fois la base de départ posée.
+ * Pilote l'unité-cœur (Alpha, ou Evoke).
+ * En mode AUTONOMOUS : combat défensif proche du cœur, ravitaillement munitions d'urgence,
+ * construction des plans (avec minage si ressources manquantes), reconstruction des blocs détruits,
+ * ravitaillement usines et minage continu vers le cœur.
  */
 public class ColonyCoreAI extends AIController{
     private Item targetItem;
     private Tile ore;
     private boolean mining = true;
+    private Building deliverTarget;
+    private Item deliverItem;
+    private int deliverTicks;
+    private Teamc combatTarget;
 
     @Override
     public boolean isLogicControllable(){
@@ -27,25 +47,100 @@ public class ColonyCoreAI extends AIController{
     }
 
     @Override
+    public void updateTargeting(){
+        if(combatTarget != null && !invalid(combatTarget)){
+            target = combatTarget;
+            updateWeapons();
+        }else{
+            target = null;
+            stopShooting();
+        }
+    }
+
+    @Override
     public void updateMovement(){
         if(unit == null || unit.dead) return;
+        combatTarget = null;
         if(!ColonyAutopilot.coreDriveWanted()){
             unit.mineTile(null);
-            return;
-        }
-
-        if(unit instanceof Builderc && ((Builderc)unit).isBuilding()){
-            mining = true;
-            unit.mineTile(null);
-            Builderc builder = (Builderc)unit;
-            BuildPlan plan = builder.buildPlan();
-            if(plan != null && !unit.within(plan, Math.max(unit.type.buildRange * 0.85f, 40f))){
-                moveTo(plan, unit.type.buildRange * 0.4f, 30f);
-            }
+            stopShooting();
             return;
         }
 
         Building core = unit.closestCore();
+        boolean autonomous = ColonyAutopilot.isAutonomous();
+        boolean hasPlan = unit instanceof Builderc && ((Builderc)unit).plans() != null && !((Builderc)unit).plans().isEmpty();
+        BuildPlan currentPlan = hasPlan ? ((Builderc)unit).buildPlan() : null;
+        boolean buildingDefense = currentPlan != null && currentPlan.block != null
+            && (currentPlan.block instanceof Turret || currentPlan.block instanceof Wall);
+
+        // 1. Défense d'urgence du cœur en mode autonome (tire et kite les ennemis proches)
+        if(autonomous && !buildingDefense && core != null){
+            float guardRadius = 34f * 8f;
+            Teamc threat = Units.closestEnemy(unit.team, core.x, core.y, guardRadius, u -> true);
+            if(threat == null){
+                threat = Units.closestEnemy(unit.team, unit.x, unit.y, Math.max(unit.range() * 1.3f, 12f * 8f), u -> true);
+            }
+            if(threat != null){
+                // Si une tourelle est vide et qu'on a du cuivre, la charger d'abord si déjà en cours
+                if(deliverTarget == null || !(deliverTarget instanceof ItemTurret.ItemTurretBuild)){
+                    unit.mineTile(null);
+                    unit.updateBuilding = false;
+                    combatTarget = threat;
+                    target = threat;
+                    moveTo(threat, Math.max(8f * 4f, unit.range() * 0.7f), 12f);
+                    faceTarget();
+                    return;
+                }
+            }
+        }
+
+        // 2. Ravitaillement d'urgence des tourelles vides (prioritaire pour survivre aux vagues)
+        if(autonomous && core != null && core.items != null){
+            if(stepTurretAmmoDelivery(core)){
+                unit.updateBuilding = false;
+                unit.mineTile(null);
+                return;
+            }
+        }
+
+        // 3. Construction des plans en file (ne se bloque jamais si le cœur manque de cuivre/plomb)
+        if(hasPlan && currentPlan != null){
+            boolean affordable = canBuildPlanNow(currentPlan);
+            if(affordable){
+                unit.updateBuilding = true;
+                mining = true;
+                clearDelivery();
+                unit.mineTile(null);
+                if(!unit.within(currentPlan, Math.max(unit.type.buildRange * 0.85f, 40f))){
+                    moveTo(currentPlan, unit.type.buildRange * 0.4f, 30f);
+                }
+                return;
+            }else{
+                // Pas assez de ressources pour ce plan : suspendre la construction et aller miner !
+                unit.updateBuilding = false;
+            }
+        }else{
+            unit.updateBuilding = true;
+        }
+
+        // 4. Reconstruction des bâtiments détruits (team.data().plans) en mode autonome
+        if(autonomous && !hasPlan && unit instanceof Builderc && ((Builderc)unit).canBuild() && timer.get(timerTarget4, 30f)){
+            if(queueNearestDestroyed((Builderc)unit)){
+                unit.updateBuilding = true;
+                unit.mineTile(null);
+                return;
+            }
+        }
+
+        // 5. Ravitaillement d'urgence des usines d'unités (silicium / plomb / cuivre) ou collecte silicium/graphite
+        if(autonomous && !hasPlan && core != null && core.items != null){
+            if(stepFactoryDelivery(core) || stepCrafterPickup(core)){
+                unit.mineTile(null);
+                return;
+            }
+        }
+
         if(core == null || !unit.canMine()){
             return;
         }
@@ -54,8 +149,9 @@ public class ColonyCoreAI extends AIController{
             unit.mineTile(null);
         }
 
+        // 6. Minage continu vers le cœur
         if(mining){
-            if(timer.get(timerTarget2, 90f) || targetItem == null){
+            if(timer.get(timerTarget2, 60f) || targetItem == null){
                 targetItem = ColonyAutopilot.preferredCoreMine();
                 if(targetItem == null || !unit.canMine(targetItem)){
                     targetItem = unit.type.mineItems == null ? null : unit.type.mineItems.min(
@@ -67,6 +163,7 @@ public class ColonyCoreAI extends AIController{
             if(targetItem != null && core.acceptStack(targetItem, 1, unit) == 0){
                 unit.clearItem();
                 unit.mineTile(null);
+                targetItem = null;
                 return;
             }
             if(unit.stack().amount >= unit.type.itemCapacity || (targetItem != null && !unit.acceptsItem(targetItem))){
@@ -105,9 +202,187 @@ public class ColonyCoreAI extends AIController{
         }
     }
 
+    private boolean canBuildPlanNow(BuildPlan plan){
+        if(plan == null || plan.breaking || plan.block == null) return true;
+        Tile t = Vars.world == null ? null : Vars.world.tile(plan.x, plan.y);
+        if(t != null && t.build instanceof ConstructBlock.ConstructBuild) return true;
+        return ColonyMason.canAfford(plan.block);
+    }
+
+    private boolean queueNearestDestroyed(Builderc builder){
+        try{
+            Teams.TeamData data = unit.team.data();
+            if(data == null || data.plans == null || data.plans.isEmpty()) return false;
+            Teams.BlockPlan best = null;
+            float bestD = Float.MAX_VALUE;
+            for(int i = 0; i < data.plans.size; i++){
+                Teams.BlockPlan bp = data.plans.get(i);
+                if(bp == null || bp.removed || bp.block == null) continue;
+                if(!ColonyMason.canAfford(bp.block)) continue;
+                if(!Build.validPlaceIgnoreUnits(bp.block, unit.team, bp.x, bp.y, bp.rotation, true, true)) continue;
+                float d = unit.dst2(bp.x * 8f, bp.y * 8f);
+                if(d < bestD){
+                    bestD = d;
+                    best = bp;
+                }
+            }
+            if(best == null) return false;
+            builder.addBuild(new BuildPlan(best.x, best.y, best.rotation, best.block, best.config));
+            return true;
+        }catch(Throwable ignored){
+            return false;
+        }
+    }
+
+    private void clearDelivery(){
+        deliverTarget = null;
+        deliverItem = null;
+        deliverTicks = 0;
+    }
+
+    private boolean executeDelivery(Building core){
+        if(deliverTarget == null) return false;
+        deliverTicks++;
+        if(!deliverTarget.isValid() || deliverTarget.dead() || deliverTicks > 240){
+            clearDelivery();
+            return false;
+        }
+        if(unit.stack().amount > 0 && unit.stack().item == deliverItem){
+            if(unit.within(deliverTarget, Math.max(unit.type.range, 36f))){
+                int accept = deliverTarget.acceptStack(deliverItem, unit.stack().amount, unit);
+                if(accept > 0){
+                    Call.transferItemTo(unit, deliverItem, accept, unit.x, unit.y, deliverTarget);
+                }
+                unit.clearItem();
+                clearDelivery();
+                return true;
+            }else{
+                moveTo(deliverTarget, 20f);
+                return true;
+            }
+        }else{
+            if(unit.stack().amount > 0 && unit.stack().item != deliverItem){
+                if(unit.within(core, Math.max(unit.type.range, 32f))){
+                    Call.transferItemTo(unit, unit.stack().item, unit.stack().amount, unit.x, unit.y, core);
+                    unit.clearItem();
+                }else{
+                    moveTo(core, 20f);
+                    return true;
+                }
+            }
+            if(core.items.get(deliverItem) < 8){
+                clearDelivery();
+                return false;
+            }
+            if(unit.within(core, Math.max(unit.type.range, 32f))){
+                int want = Math.min(unit.type.itemCapacity, core.items.get(deliverItem));
+                if(want > 0){
+                    Call.takeItems(core, deliverItem, want, unit);
+                }
+                return true;
+            }else{
+                moveTo(core, 20f);
+                return true;
+            }
+        }
+    }
+
+    private boolean stepTurretAmmoDelivery(Building core){
+        if(deliverTarget instanceof ItemTurret.ItemTurretBuild){
+            return executeDelivery(core);
+        }
+        if(deliverTarget != null || Groups.build == null) return false;
+        if(!timer.get(timerTarget, 30f)) return false;
+
+        for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team) continue;
+            if(b instanceof ItemTurret.ItemTurretBuild){
+                ItemTurret.ItemTurretBuild tb = (ItemTurret.ItemTurretBuild)b;
+                if(tb.totalAmmo >= 18) continue;
+                Item ammo = b.block == Blocks.scatter ? Items.lead : Items.copper;
+                if(ammo != null && core.items.get(ammo) >= 10 && tb.acceptStack(ammo, 1, unit) > 0){
+                    deliverTarget = b;
+                    deliverItem = ammo;
+                    deliverTicks = 0;
+                    return executeDelivery(core);
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean stepFactoryDelivery(Building core){
+        if(deliverTarget instanceof UnitFactory.UnitFactoryBuild){
+            return executeDelivery(core);
+        }
+        if(deliverTarget != null || Groups.build == null) return false;
+
+        for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team) continue;
+            if(b instanceof UnitFactory.UnitFactoryBuild){
+                UnitFactory.UnitFactoryBuild uf = (UnitFactory.UnitFactoryBuild)b;
+                UnitFactory fact = (UnitFactory)b.block;
+                if(uf.currentPlan < 0 || uf.currentPlan >= fact.plans.size) continue;
+                ItemStack[] req = fact.plans.get(uf.currentPlan).requirements;
+                if(req == null || b.items == null) continue;
+                for(ItemStack s : req){
+                    if(s == null || s.item == null) continue;
+                    if(b.items.get(s.item) < s.amount && core.items.get(s.item) >= 15 && b.acceptStack(s.item, 1, unit) > 0){
+                        deliverTarget = b;
+                        deliverItem = s.item;
+                        deliverTicks = 0;
+                        return executeDelivery(core);
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean stepCrafterPickup(Building core){
+        if(deliverTarget != null || Groups.build == null) return false;
+        // Si un four à silicium ou presse à graphite a des produits en attente et que le cœur en manque, Alpha les ramène
+        for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team) continue;
+            if(!(b.block instanceof GenericCrafter) || b.items == null) continue;
+            GenericCrafter gc = (GenericCrafter)b.block;
+            if(gc.outputItem == null || gc.outputItem.item == null) continue;
+            Item out = gc.outputItem.item;
+            if(b.items.get(out) >= 4 && core.items.get(out) < 120 && core.acceptStack(out, 1, unit) > 0){
+                if(unit.stack().amount > 0 && unit.stack().item == out){
+                    if(unit.within(core, Math.max(unit.type.range, 32f))){
+                        Call.transferItemTo(unit, out, unit.stack().amount, unit.x, unit.y, core);
+                        unit.clearItem();
+                    }else{
+                        moveTo(core, 20f);
+                    }
+                    return true;
+                }
+                if(unit.stack().amount > 0 && unit.stack().item != out){
+                    if(unit.within(core, Math.max(unit.type.range, 32f))){
+                        Call.transferItemTo(unit, unit.stack().item, unit.stack().amount, unit.x, unit.y, core);
+                        unit.clearItem();
+                    }else{
+                        moveTo(core, 20f);
+                    }
+                    return true;
+                }
+                if(unit.within(b, Math.max(unit.type.range, 36f))){
+                    int take = Math.min(unit.type.itemCapacity, b.items.get(out));
+                    if(take > 0) Call.takeItems(b, out, take, unit);
+                    return true;
+                }else{
+                    moveTo(b, 20f);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean oreExists(Item item){
-        if(item == null || indexer == null || unit == null || unit.type == null) return false;
-        return (unit.type.mineFloor && indexer.hasOre(item))
-            || (unit.type.mineWalls && indexer.hasWallOre(item));
+        if(item == null || indexer == null) return false;
+        if(unit.type.mineFloor && indexer.hasOre(item)) return true;
+        return unit.type.mineWalls && indexer.hasWallOre(item);
     }
 }

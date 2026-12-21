@@ -175,6 +175,22 @@ public final class ColonyMason{
         return n[0];
     }
 
+    /** Compte les blocs déjà construits + ceux en attente dans la file d'Alpha. */
+    public static int countIncludingQueued(Block block){
+        int n = count(block);
+        if(block == null) return n;
+        Unit u = ColonyAutopilot.coreUnit();
+        if(u instanceof Builderc){
+            Builderc b = (Builderc)u;
+            if(b.plans() != null){
+                for(BuildPlan p : b.plans()){
+                    if(p != null && !p.breaking && p.block == block) n++;
+                }
+            }
+        }
+        return n;
+    }
+
     /** Y compris les pylônes, qui ne sont pas dans Groups.build (update=false). */
     public static void eachPlaced(arc.func.Cons<Building> cons){
         if(Vars.world == null || cons == null) return;
@@ -569,7 +585,7 @@ public final class ColonyMason{
             if(node.power.links.contains(other.pos())) continue;
             try{
                 if(pn.linkValid(node, other)){
-                    node.configure(other.pos());
+                    node.configureAny(other.pos());
                 }
             }catch(Throwable ignored){
             }
@@ -991,6 +1007,17 @@ public final class ColonyMason{
 
     private static boolean layPath(Item item, int[] path, CoreBlock.CoreBuild core, int gx, int gy, int faceRot){
         int n = path.length / 4;
+        if(n <= 0) return false;
+        if(ColonyAutopilot.isAutonomous()){
+            Unit cuUnit = ColonyAutopilot.coreUnit();
+            if(cuUnit instanceof Builderc){
+                int curQ = ((Builderc)cuUnit).plans() == null ? 0 : ((Builderc)cuUnit).plans().size;
+                if(curQ + n > 64) return false;
+            }
+            if(core != null && core.items != null && item != mindustry.content.Items.copper){
+                if(core.items.get(mindustry.content.Items.copper) < n + 4) return false;
+            }
+        }
         Block transport = transport();
         Block junction = Blocks.junction;
         for(int i = 0; i < n; i++){
@@ -1174,7 +1201,8 @@ public final class ColonyMason{
         if(!(u instanceof Builderc)) return false;
         Builderc builder = (Builderc)u;
         if(!builder.canBuild()) return false;
-        if(builder.plans() != null && builder.plans().size >= 12) return false;
+        int maxQueue = ColonyAutopilot.isAutonomous() ? 64 : 12;
+        if(builder.plans() != null && builder.plans().size >= maxQueue) return false;
         builder.addBuild(new BuildPlan(x, y, rot, block));
         plansQueued++;
         if(belt || junction || itemId >= 0){
