@@ -1,5 +1,5 @@
 {
-  "ok": true,
+  "ok": false,
   "httpserverClasses": [],
   "isolation": {
     "ok": true,
@@ -7,7 +7,7 @@
     "stdout": "{\"ok\":true,\"service\":\"colony-bridge\",\"bind\":\"127.0.0.1\",\"port\":18799,\"http\":\"serversocket\"}\nHttpIsolation ok\n",
     "stderr": ""
   },
-  "flowExit": 0,
+  "flowExit": 1,
   "flowHealth": {
     "ok": true,
     "service": "colony-bridge",
@@ -17,20 +17,20 @@
   },
   "flowSummary": {
     "perMin": {
-      "copper": 651.97,
-      "lead": 423.53,
-      "coal": 0.0,
-      "sand": 0.0,
+      "copper": 651.67,
+      "lead": 397.24,
+      "coal": 579.26,
+      "sand": 187.22,
       "graphite": 0.0,
-      "silicon": 128.39
+      "silicon": 49.21
     },
     "stocks": {
-      "copper": 628,
-      "lead": 693,
-      "coal": 0,
-      "sand": 0,
+      "copper": 957,
+      "lead": 863,
+      "coal": 1448,
+      "sand": 468,
       "graphite": 0,
-      "silicon": 17
+      "silicon": 3
     },
     "unitsCreated": 1,
     "flowsToCore": [
@@ -60,31 +60,23 @@
         "length": 10,
         "toX": 30,
         "toY": 32
-      },
-      {
-        "item": "lead",
-        "from": "mechanical-drill",
-        "fromX": 29,
-        "fromY": 44,
-        "length": 15,
-        "toX": 31,
-        "toY": 34
-      },
-      {
-        "item": "lead",
-        "from": "mechanical-drill",
-        "fromX": 26,
-        "fromY": 44,
-        "length": 15,
-        "toX": 31,
-        "toY": 34
       }
     ],
     "factories": [
       {
         "block": "air-factory",
-        "x": 35,
-        "y": 37,
+        "x": 42,
+        "y": 22,
+        "rot": 2,
+        "plan": 0,
+        "unit": "flare",
+        "progress": 0.0,
+        "power": 1.0
+      },
+      {
+        "block": "air-factory",
+        "x": 34,
+        "y": 40,
         "rot": 1,
         "plan": 0,
         "unit": "flare",
@@ -92,13 +84,13 @@
         "power": 1.0
       }
     ],
-    "buildingCount": 182,
-    "phase": "entretien",
+    "buildingCount": 385,
+    "phase": "auto-optimisation",
     "alphaDriving": false,
     "alphaHandedBack": false
   },
-  "flowFailure": "",
-  "alphaExit": 0,
+  "flowFailure": "critères non atteints",
+  "alphaExit": 1,
   "alphaHealth": {
     "ok": true,
     "service": "colony-bridge",
@@ -107,19 +99,22 @@
     "http": "serversocket"
   },
   "alphaSummary": {
-    "ever": true,
-    "handedBack": true,
-    "driving": false,
-    "line": "Cœur : Alpha rendu au joueur. La base de départ est posée.",
-    "plansQueued": 128,
-    "failure": ""
+    "ever": null,
+    "handedBack": null,
+    "driving": null,
+    "line": null,
+    "plansQueued": null,
+    "failure": "critères non atteints"
   },
-  "coeurExit": 0,
+  "coeurExit": 1,
   "coeurSummary": {
     "alphaDistinct": 1,
     "playerRespawns": 0,
-    "handedBack": true,
-    "line": "Cœur : Alpha rendu au joueur. La base de départ est posée.",
-    "failure": ""
-  }
+    "handedBack": false,
+    "line": "Cœur : Alpha piloté pour le lancement.",
+    "failure": "critères non atteints"
+  },
+  "coeurLogTail": ".2/min coal=0 graph=0 sand=337 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=4800 phase=épargne usine air cu=714.9/min pb=947.4/min coal=0 graph=0 sand=348 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=7 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=4920 phase=épargne usine air cu=731.9/min pb=931.7/min coal=0 graph=0 sand=359 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5040 phase=épargne usine air cu=748.7/min pb=940.2/min coal=0 graph=0 sand=369 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5160 phase=épargne usine air cu=740.4/min pb=967.9/min coal=0 graph=0 sand=379 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5280 phase=épargne usine air cu=754.9/min pb=975.9/min coal=0 graph=0 sand=390 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5400 phase=épargne usine air cu=770.1/min pb=960.8/min coal=0 graph=0 sand=400 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=7 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5520 phase=épargne usine air cu=784.1/min pb=967.3/min coal=0 graph=0 sand=411 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5640 phase=épargne usine air cu=797.4/min pb=974.2/min coal=0 graph=0 sand=421 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5760 phase=épargne usine air cu=789.5/min pb=980.8/min coal=0 graph=0 sand=431 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=5880 phase=épargne usine air cu=802.2/min pb=984.7/min coal=0 graph=0 sand=442 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=8 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=6000 phase=épargne usine air cu=814.3/min pb=990.2/min coal=0 graph=0 sand=452 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=7 smCoal=0 smSi=0 alpha=true/false mixed=0\nt=6000 phase=épargne usine air cu=814.3/min pb=990.2/min coal=0 graph=0 sand=452 si=0 units=0 drills=3/2 fac=0 power=1.00 genCoal=10 links=2 smSand=7 smCoal=0 smSi=0 alpha=true/false mixed=0\nRESULT FAIL /workspace/mindustry/test/results/autopilot-coeur.json\n",
+  "flowLogTail": "power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=7800 phase=auto-optimisation cu=649.9/min pb=390.0/min coal=1165 graph=0 sand=388 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=7920 phase=auto-optimisation cu=650.1/min pb=391.0/min coal=1194 graph=0 sand=396 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8040 phase=auto-optimisation cu=650.2/min pb=391.8/min coal=1223 graph=0 sand=404 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8160 phase=auto-optimisation cu=650.4/min pb=392.7/min coal=1250 graph=0 sand=412 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8280 phase=auto-optimisation cu=650.5/min pb=393.1/min coal=1280 graph=0 sand=420 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8400 phase=auto-optimisation cu=650.6/min pb=393.9/min coal=1308 graph=0 sand=427 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8520 phase=auto-optimisation cu=651.2/min pb=394.7/min coal=1335 graph=0 sand=436 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8640 phase=auto-optimisation cu=650.9/min pb=395.5/min coal=1363 graph=0 sand=444 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8760 phase=auto-optimisation cu=651.4/min pb=395.8/min coal=1391 graph=0 sand=451 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=8880 phase=auto-optimisation cu=651.6/min pb=396.5/min coal=1419 graph=0 sand=460 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=9000 phase=auto-optimisation cu=651.7/min pb=397.2/min coal=1448 graph=0 sand=468 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nt=9000 phase=auto-optimisation cu=651.7/min pb=397.2/min coal=1448 graph=0 sand=468 si=3 units=1 drills=4/2 fac=2 power=1.00 genCoal=10 links=3 smSand=1 smCoal=10 smSi=0 alpha=false/false mixed=4\nRESULT FAIL /workspace/mindustry/test/results/autopilot-flow.json\n",
+  "alphaLogTail": "nd=447 si=25 units=0 drills=3/2 fac=0 power=1.00 genCoal=3 links=1 smSand=0 smCoal=6 smSi=0 alpha=true/false mixed=0\nt=4800 phase=épargne usine air cu=668.4/min pb=914.4/min coal=295 graph=0 sand=460 si=26 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=8 smSi=0 alpha=true/false mixed=0\nt=4920 phase=épargne usine air cu=686.5/min pb=898.7/min coal=302 graph=0 sand=472 si=27 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=8 smSi=0 alpha=true/false mixed=0\nt=5040 phase=épargne usine air cu=703.7/min pb=908.8/min coal=309 graph=0 sand=485 si=28 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=8 smSi=0 alpha=true/false mixed=0\nt=5160 phase=épargne usine air cu=720.8/min pb=917.6/min coal=318 graph=0 sand=498 si=28 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=1 smCoal=9 smSi=0 alpha=true/false mixed=0\nt=5280 phase=épargne usine air cu=734.5/min pb=926.1/min coal=326 graph=0 sand=511 si=29 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=6 smSi=0 alpha=true/false mixed=0\nt=5400 phase=épargne usine air cu=728.1/min pb=933.5/min coal=334 graph=0 sand=524 si=30 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=5 smSi=0 alpha=true/false mixed=0\nt=5520 phase=épargne usine air cu=743.6/min pb=943.9/min coal=340 graph=0 sand=537 si=31 units=0 drills=3/2 fac=0 power=1.00 genCoal=6 links=1 smSand=0 smCoal=6 smSi=0 alpha=true/false mixed=0\nt=5640 phase=épargne usine air cu=757.8/min pb=948.7/min coal=349 graph=0 sand=550 si=32 units=0 drills=3/2 fac=0 power=1.00 genCoal=5 links=1 smSand=0 smCoal=9 smSi=0 alpha=true/false mixed=0\nt=5760 phase=épargne usine air cu=750.8/min pb=955.8/min coal=357 graph=0 sand=562 si=32 units=0 drills=3/2 fac=0 power=1.00 genCoal=5 links=1 smSand=1 smCoal=8 smSi=0 alpha=true/false mixed=0\nt=5880 phase=épargne usine air cu=764.2/min pb=963.2/min coal=365 graph=0 sand=575 si=33 units=0 drills=3/2 fac=0 power=1.00 genCoal=5 links=1 smSand=0 smCoal=8 smSi=0 alpha=true/false mixed=0\nt=6000 phase=épargne usine air cu=777.7/min pb=969.8/min coal=372 graph=0 sand=588 si=34 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=7 smSi=0 alpha=true/false mixed=0\nt=6000 phase=épargne usine air cu=777.7/min pb=969.8/min coal=372 graph=0 sand=588 si=34 units=0 drills=3/2 fac=0 power=1.00 genCoal=4 links=1 smSand=0 smCoal=7 smSi=0 alpha=true/false mixed=0\nRESULT FAIL /workspace/mindustry/test/results/autopilot-alpha.json\n"
 }

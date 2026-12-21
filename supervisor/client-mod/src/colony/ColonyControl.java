@@ -209,6 +209,11 @@ public final class ColonyControl{
         if(t.mineTier > 0 && (t == UnitTypes.mono || isPrimarilyMiner(t))){
             return new ColonyMinerAI(queen);
         }
+        // En mode autonome v3, toutes les unités aériennes de combat (Flare/Horizon) utilisent l'IA d'escouade coordonnée !
+        if(ColonyAutopilot.isAutonomous()){
+            if(t == UnitTypes.poly) return null; // Poly garde son BuilderAI natif !
+            return new ColonyAssaultAI(queen);
+        }
         // Elude et assimilés sont des hover (flying=false, hovering=true).
         if(t.flying || t.hovering){
             return new ColonyScoutAI(queen);

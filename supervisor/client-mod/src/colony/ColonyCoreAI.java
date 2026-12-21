@@ -51,10 +51,19 @@ public class ColonyCoreAI extends AIController{
         if(combatTarget != null && !invalid(combatTarget)){
             target = combatTarget;
             updateWeapons();
-        }else{
-            target = null;
-            stopShooting();
+            return;
         }
+        // Même pendant un ravitaillement ou construction, tirer sur tout ennemi à portée d'arme !
+        if(unit != null && !unit.dead && ColonyAutopilot.isAutonomous()){
+            Teamc close = Units.closestEnemy(unit.team, unit.x, unit.y, unit.range() * 1.05f, u -> true);
+            if(close != null){
+                target = close;
+                updateWeapons();
+                return;
+            }
+        }
+        target = null;
+        stopShooting();
     }
 
     @Override
@@ -74,12 +83,36 @@ public class ColonyCoreAI extends AIController{
         boolean buildingDefense = currentPlan != null && currentPlan.block != null
             && (currentPlan.block instanceof Turret || currentPlan.block instanceof Wall);
 
+        // 0. PRIORITÉ ABSOLUE : ravitailler toute tourelle presque vide (< 12 munitions) AVANT de combattre !
+        //    8 Duos (288 DPS) + 6 Scatters (480 DPS) >> 1 Alpha (25 DPS) !
+        boolean finishLastStragglers = !ColonyTerrain.isAttackMap() && ColonyControl.queen.ticks > 3800 && countEnemiesAlive() > 0 && countEnemiesAlive() <= 3
+            && core != null && Units.closestEnemy(unit.team, core.x, core.y, 24f * 8f, u -> true) == null;
+        if(autonomous && !buildingDefense && !finishLastStragglers && core != null && core.items != null && (deliverTarget instanceof ItemTurret.ItemTurretBuild || anyTurretLowAmmo(core))){
+            if(stepTurretAmmoDelivery(core)){
+                unit.updateBuilding = false;
+                unit.mineTile(null);
+                return;
+            }
+        }
+
         // 1. Défense d'urgence du cœur en mode autonome (tire et kite les ennemis proches)
         if(autonomous && !buildingDefense && core != null){
-            float guardRadius = 34f * 8f;
+            boolean allTurretsLoaded = !anyTurretLowAmmo(core);
+            boolean huntStragglers = finishLastStragglers
+                || (!ColonyTerrain.isAttackMap() && allTurretsLoaded && !hasPlan && ColonyMason.count(Blocks.duo) >= 4 && ColonyControl.queen.ticks > 2800);
+            float guardRadius = huntStragglers ? 99999f : 38f * 8f;
             Teamc threat = Units.closestEnemy(unit.team, core.x, core.y, guardRadius, u -> true);
+            if(threat == null && huntStragglers && Groups.unit != null){
+                float bd = Float.MAX_VALUE;
+                for(Unit eu : Groups.unit){
+                    if(eu != null && !eu.dead && eu.team != unit.team){
+                        float d = unit.dst2(eu);
+                        if(d < bd){ bd = d; threat = eu; }
+                    }
+                }
+            }
             if(threat == null){
-                threat = Units.closestEnemy(unit.team, unit.x, unit.y, Math.max(unit.range() * 1.3f, 12f * 8f), u -> true);
+                threat = Units.closestEnemy(unit.team, unit.x, unit.y, Math.max(unit.range() * 1.4f, 14f * 8f), u -> true);
             }
             if(threat != null){
                 // Si une tourelle est vide et qu'on a du cuivre, la charger d'abord si déjà en cours
@@ -88,15 +121,40 @@ public class ColonyCoreAI extends AIController{
                     unit.updateBuilding = false;
                     combatTarget = threat;
                     target = threat;
-                    moveTo(threat, Math.max(8f * 4f, unit.range() * 0.7f), 12f);
+                    moveTo(threat, Math.max(8f * 3f, unit.range() * 0.55f), 10f);
                     faceTarget();
                     return;
                 }
             }
         }
 
-        // 2. Ravitaillement d'urgence des tourelles vides (prioritaire pour survivre aux vagues)
-        if(autonomous && core != null && core.items != null){
+        // 1b. Raid unité-cœur si carte d'attaque sans charbon constructible (ex: rayon de protection ennemi)
+        if(autonomous && !hasPlan && ColonyBotBrain.shouldCoreUnitRaid()){
+            mindustry.world.blocks.storage.CoreBlock.CoreBuild ec = null;
+            float bestD = Float.MAX_VALUE;
+            for(mindustry.game.Team t : mindustry.game.Team.all){
+                if(t == unit.team || t.cores() == null) continue;
+                for(int i = 0; i < t.cores().size; i++){
+                    mindustry.world.blocks.storage.CoreBlock.CoreBuild c = t.cores().get(i);
+                    if(c != null && c.isValid() && unit.dst(c) < bestD){
+                        bestD = unit.dst(c);
+                        ec = c;
+                    }
+                }
+            }
+            if(ec != null){
+                unit.mineTile(null);
+                unit.updateBuilding = false;
+                combatTarget = ec;
+                target = ec;
+                moveTo(ec, Math.max(8f * 3f, unit.range() * 0.78f), 12f);
+                faceTarget();
+                return;
+            }
+        }
+
+        // 2. Ravitaillement d'urgence des tourelles vides (toujours actif si une tourelle est vide ou menace !)
+        if(autonomous && core != null && core.items != null && (!buildingDefense || ColonyControl.queen.threat >= 1)){
             if(stepTurretAmmoDelivery(core)){
                 unit.updateBuilding = false;
                 unit.mineTile(null);
@@ -104,21 +162,50 @@ public class ColonyCoreAI extends AIController{
             }
         }
 
-        // 3. Construction des plans en file (ne se bloque jamais si le cœur manque de cuivre/plomb)
-        if(hasPlan && currentPlan != null){
-            boolean affordable = canBuildPlanNow(currentPlan);
-            if(affordable){
-                unit.updateBuilding = true;
-                mining = true;
-                clearDelivery();
-                unit.mineTile(null);
-                if(!unit.within(currentPlan, Math.max(unit.type.buildRange * 0.85f, 40f))){
-                    moveTo(currentPlan, unit.type.buildRange * 0.4f, 30f);
-                }
-                return;
-            }else{
-                // Pas assez de ressources pour ce plan : suspendre la construction et aller miner !
+        // 2b. Ravitaillement prioritaire des usines d'unités (Silicium / Plomb) même si des plans non-défensifs attendent !
+        if(autonomous && !buildingDefense && core != null && core.items != null && (deliverTarget instanceof UnitFactory.UnitFactoryBuild || anyFactoryHungry(core))){
+            if(stepFactoryDelivery(core)){
                 unit.updateBuilding = false;
+                unit.mineTile(null);
+                return;
+            }
+        }
+
+        // 3. Construction des plans en file (purge les plans invalides et évite le blocage en tête de file)
+        if(hasPlan && currentPlan != null){
+            Builderc bldr = (Builderc)unit;
+            // Purger un plan devenu invalide (et qui n'est pas déjà en cours de construction)
+            if(!currentPlan.breaking && currentPlan.block != null && Vars.world != null){
+                Tile pt = Vars.world.tile(currentPlan.x, currentPlan.y);
+                boolean inProgress = pt != null && pt.build instanceof ConstructBlock.ConstructBuild;
+                if(!inProgress && !Build.validPlaceIgnoreUnits(currentPlan.block, unit.team, currentPlan.x, currentPlan.y, currentPlan.rotation, true, true)){
+                    bldr.plans().removeFirst();
+                    currentPlan = bldr.buildPlan();
+                    hasPlan = currentPlan != null;
+                }
+            }
+            if(hasPlan && currentPlan != null){
+                boolean affordable = canBuildPlanNow(currentPlan);
+                if(!affordable && bldr.plans().size > 1){
+                    // Faire tourner la file si un autre plan derrière est finançable
+                    bldr.plans().removeFirst();
+                    bldr.plans().addLast(currentPlan);
+                    currentPlan = bldr.buildPlan();
+                    affordable = canBuildPlanNow(currentPlan);
+                }
+                if(affordable){
+                    unit.updateBuilding = true;
+                    mining = true;
+                    clearDelivery();
+                    unit.mineTile(null);
+                    if(!unit.within(currentPlan, Math.max(unit.type.buildRange * 0.85f, 40f))){
+                        moveTo(currentPlan, unit.type.buildRange * 0.4f, 30f);
+                    }
+                    return;
+                }else{
+                    // Pas assez de ressources pour ce plan : suspendre la construction et aller miner !
+                    unit.updateBuilding = false;
+                }
             }
         }else{
             unit.updateBuilding = true;
@@ -135,7 +222,7 @@ public class ColonyCoreAI extends AIController{
 
         // 5. Ravitaillement d'urgence des usines d'unités (silicium / plomb / cuivre) ou collecte silicium/graphite
         if(autonomous && !hasPlan && core != null && core.items != null){
-            if(stepFactoryDelivery(core) || stepCrafterPickup(core)){
+            if(stepFactoryDelivery(core) || stepCrafterPickup(core) || stepSmelterAssist(core)){
                 unit.mineTile(null);
                 return;
             }
@@ -243,7 +330,7 @@ public class ColonyCoreAI extends AIController{
     private boolean executeDelivery(Building core){
         if(deliverTarget == null) return false;
         deliverTicks++;
-        if(!deliverTarget.isValid() || deliverTarget.dead() || deliverTicks > 240){
+        if(!deliverTarget.isValid() || deliverTarget.dead() || deliverTicks > 140){
             clearDelivery();
             return false;
         }
@@ -292,9 +379,33 @@ public class ColonyCoreAI extends AIController{
             return executeDelivery(core);
         }
         if(deliverTarget != null || Groups.build == null) return false;
-        if(!timer.get(timerTarget, 30f)) return false;
+        if(!timer.get(timerTarget, 12f)) return false;
 
+        ItemTurret.ItemTurretBuild bestTurret = null;
+        Item bestAmmo = null;
+        int lowestAmmo = Integer.MAX_VALUE;
         for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team) continue;
+            if(b instanceof ItemTurret.ItemTurretBuild){
+                ItemTurret.ItemTurretBuild tb = (ItemTurret.ItemTurretBuild)b;
+                if(tb.totalAmmo >= 24) continue;
+                Item ammo = b.block == Blocks.scatter ? Items.lead : Items.copper;
+                if(ammo != null && core.items.get(ammo) >= 10 && tb.acceptStack(ammo, 1, unit) > 0){
+                    if(tb.totalAmmo < lowestAmmo){
+                        lowestAmmo = tb.totalAmmo;
+                        bestTurret = tb;
+                        bestAmmo = ammo;
+                    }
+                }
+            }
+        }
+        if(bestTurret != null){
+            deliverTarget = bestTurret;
+            deliverItem = bestAmmo;
+            deliverTicks = 0;
+            return executeDelivery(core);
+        }
+        if(false) for(Building b : Groups.build){
             if(b == null || !b.isValid() || b.team != unit.team) continue;
             if(b instanceof ItemTurret.ItemTurretBuild){
                 ItemTurret.ItemTurretBuild tb = (ItemTurret.ItemTurretBuild)b;
@@ -305,6 +416,27 @@ public class ColonyCoreAI extends AIController{
                     deliverItem = ammo;
                     deliverTicks = 0;
                     return executeDelivery(core);
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean anyFactoryHungry(Building core){
+        if(Groups.build == null || core == null || core.items == null) return false;
+        for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team) continue;
+            if(b instanceof UnitFactory.UnitFactoryBuild){
+                UnitFactory.UnitFactoryBuild uf = (UnitFactory.UnitFactoryBuild)b;
+                UnitFactory fact = (UnitFactory)b.block;
+                if(uf.currentPlan < 0 || uf.currentPlan >= fact.plans.size) continue;
+                ItemStack[] req = fact.plans.get(uf.currentPlan).requirements;
+                if(req == null || b.items == null) continue;
+                for(ItemStack s : req){
+                    if(s == null || s.item == null) continue;
+                    if(b.items.get(s.item) < s.amount && core.items.get(s.item) >= Math.min(10, s.amount) && b.acceptStack(s.item, 1, unit) > 0){
+                        return true;
+                    }
                 }
             }
         }
@@ -327,7 +459,7 @@ public class ColonyCoreAI extends AIController{
                 if(req == null || b.items == null) continue;
                 for(ItemStack s : req){
                     if(s == null || s.item == null) continue;
-                    if(b.items.get(s.item) < s.amount && core.items.get(s.item) >= 15 && b.acceptStack(s.item, 1, unit) > 0){
+                    if(b.items.get(s.item) < s.amount * 2 && core.items.get(s.item) >= 10 && b.acceptStack(s.item, 1, unit) > 0){
                         deliverTarget = b;
                         deliverItem = s.item;
                         deliverTicks = 0;
@@ -375,6 +507,52 @@ public class ColonyCoreAI extends AIController{
                     moveTo(b, 20f);
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private int countEnemiesAlive(){
+        if(Groups.unit == null) return 0;
+        int c = 0;
+        for(Unit eu : Groups.unit){
+            if(eu != null && !eu.dead && eu.team != unit.team) c++;
+        }
+        return c;
+    }
+
+    private boolean anyTurretLowAmmo(Building core){
+        if(core == null || core.items == null || Groups.build == null) return false;
+        for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team) continue;
+            if(b instanceof ItemTurret.ItemTurretBuild){
+                ItemTurret.ItemTurretBuild tb = (ItemTurret.ItemTurretBuild)b;
+                if(tb.totalAmmo >= 6) continue;
+                Item ammo = b.block == Blocks.scatter ? Items.lead : Items.copper;
+                if(ammo != null && core.items.get(ammo) >= 12 && tb.acceptStack(ammo, 1, unit) > 0){
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean stepSmelterAssist(Building core){
+        if(deliverTarget != null || Groups.build == null) return false;
+        for(Building b : Groups.build){
+            if(b == null || !b.isValid() || b.team != unit.team || b.block != Blocks.siliconSmelter) continue;
+            if(b.items == null || b.power == null || b.power.status < 0.3f) continue;
+            if(b.items.get(Items.coal) < 3 && core.items.get(Items.coal) >= 10 && b.acceptStack(Items.coal, 1, unit) > 0){
+                deliverTarget = b;
+                deliverItem = Items.coal;
+                deliverTicks = 0;
+                return executeDelivery(core);
+            }
+            if(b.items.get(Items.sand) < 4 && core.items.get(Items.sand) >= 10 && b.acceptStack(Items.sand, 1, unit) > 0){
+                deliverTarget = b;
+                deliverItem = Items.sand;
+                deliverTicks = 0;
+                return executeDelivery(core);
             }
         }
         return false;

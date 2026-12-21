@@ -109,6 +109,18 @@ public final class ColonyAutopilot{
         hooked = true;
         Events.run(EventType.Trigger.update, ColonyAutopilot::tick);
         Events.on(EventType.WorldLoadEvent.class, e -> Core.app.post(ColonyAutopilot::onWorld));
+        Events.on(EventType.BlockBuildEndEvent.class, e -> {
+            if(e == null || e.breaking || e.team != ColonyMason.team() || e.tile == null || e.tile.build == null) return;
+            Block blk = e.tile.build.block;
+            if(blk == null || blk.requirements == null) return;
+            float mult = blk.buildCostMultiplier <= 0.01f ? 1f : blk.buildCostMultiplier;
+            float rules = (Vars.state != null && Vars.state.rules != null) ? Vars.state.rules.buildCostMultiplier : 1f;
+            for(ItemStack s : blk.requirements){
+                if(s != null && s.item != null && s.amount > 0){
+                    noteSpend(s.item, Math.max(1, Math.round(s.amount * mult * rules)));
+                }
+            }
+        });
         Events.on(EventType.UnitCreateEvent.class, e -> {
             if(e == null || e.unit == null || e.unit.type == null) return;
             if(ColonyControl.isCoreUnit(e.unit.type)) return;
@@ -124,6 +136,7 @@ public final class ColonyAutopilot{
 
     private static void onWorld(){
         ColonyMason.reset();
+        ColonyTerrain.reset();
         alphaDriving = false;
         alphaHandedBack = false;
         alphaCut = false;
@@ -213,13 +226,21 @@ public final class ColonyAutopilot{
 
     public static Unit coreUnit(){
         if(Groups.unit == null) return null;
-        UnitType want = ColonyPlanet.isErekir() ? UnitTypes.evoke : UnitTypes.alpha;
         Team team = ColonyMason.team();
-        for(Unit u : Groups.unit){
-            if(u == null || u.dead || u.type != want || u.team != team) continue;
-            return u;
+        UnitType preferred = null;
+        CoreBlock.CoreBuild core = ColonyMason.core();
+        if(core != null && core.block instanceof CoreBlock){
+            preferred = ((CoreBlock)core.block).unitType;
         }
-        return null;
+        Unit fallback = null;
+        for(Unit u : Groups.unit){
+            if(u == null || u.dead || u.team != team || u.type == null) continue;
+            if(preferred != null && u.type == preferred) return u;
+            if(ColonyControl.isCoreUnit(u.type) && fallback == null){
+                fallback = u;
+            }
+        }
+        return fallback;
     }
 
     public static Item preferredCoreMine(){
@@ -404,7 +425,7 @@ public final class ColonyAutopilot{
             return;
         }
         if(ticks % 8 != 0) return;
-        int planCap = mode == Mode.AUTONOMOUS ? 16 : 8;
+        int planCap = mode == Mode.AUTONOMOUS ? 48 : 8;
         if(useCoreBuilder() && queuedPlans() >= planCap){
             phase = "Alpha construit";
             refreshAlphaLine();
@@ -544,7 +565,7 @@ public final class ColonyAutopilot{
     }
 
     static void silenceLeak(Building consumer, Item item, Block avoid){
-        if(consumer == null || Vars.world == null) return;
+        if(consumer == null || Vars.world == null || isAutonomous()) return;
         int size = consumer.block.size;
         int o = -(size - 1) / 2;
         for(int dx = 0; dx < size; dx++){
@@ -570,7 +591,7 @@ public final class ColonyAutopilot{
 
     /** Un ingrédient ne doit pas remplir le four et bloquer l'autre. */
     static void unclog(Building building, Item flooded, Item needed){
-        if(building == null || building.items == null || flooded == null || needed == null) return;
+        if(isAutonomous() || building == null || building.items == null || flooded == null || needed == null) return;
         int cap = Math.max(1, building.block.itemCapacity);
         if(building.items.get(flooded) >= cap - 1 && building.items.get(needed) == 0){
             building.items.remove(flooded, Math.max(1, building.items.get(flooded) / 2));
@@ -640,17 +661,126 @@ public final class ColonyAutopilot{
     }
 
     private static int ensureDrills(Item item, int target, int budget){
-        if(budget <= 0 || item == null || !ColonyMason.orePresent(item, 40)) return budget;
+        if(budget <= 0 || item == null || !ColonyMason.orePresent(item, 80)) return budget;
         Drill drill = drillFor(item);
         if(drill == null) return budget;
         while(budget > 0 && ColonyMason.countDrillsFor(item) < target && ColonyMason.countDrillsFor(item) < cap(item)){
             int[] spot = ColonyMason.findDrillSpot(drill, item, 36);
+            if(spot == null) spot = ColonyMason.findDrillSpot(drill, item, 56);
+            if(spot == null) spot = ColonyMason.findDrillSpot(drill, item, 80);
             if(spot == null) break;
             if(!ColonyMason.canAfford(drill)) break;
             if(!ColonyMason.placeDrill(drill, spot[0], spot[1], item)) break;
             budget--;
         }
         return budget;
+    }
+
+    /** Pose un générateur directement collé à une foreuse de charbon : zéro convoyeur, énergie garantie. */
+    static boolean placeGeneratorOnCoal(){
+        if(!ColonyMason.placeable(Blocks.combustionGenerator) || !ColonyMason.canAfford(Blocks.combustionGenerator)) return false;
+        if(Groups.build == null) return false;
+        Team team = ColonyMason.team();
+        for(Building b : Groups.build){
+            if(b == null || b.team != team || !(b.block instanceof Drill)) continue;
+            if(ColonyMason.drillItem(b) != Items.coal) continue;
+            if(touchesBlock(b, Blocks.combustionGenerator) || hasAnyBelt(b, Items.coal)) continue;
+            int size = Math.max(1, b.block.size);
+            for(int side = 0; side < 4; side++){
+                for(int along = 0; along < size; along++){
+                    int[] cell = ColonyMason.outside(b, side, along);
+                    if(cell == null) continue;
+                    if(ColonyMason.placeBlock(Blocks.combustionGenerator, cell[0], cell[1], 0)){
+                        Building gen = Vars.world.build(cell[0], cell[1]);
+                        if(gen != null) ensurePowerReach(gen);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Connecte une foreuse supplémentaire (encore sans convoyeur) vers le consommateur ou sa ligne d'entrée. */
+    static boolean feedExtra(Item item, Building consumer){
+        if(item == null || consumer == null) return false;
+        Building drill = unbelted(item);
+        if(drill == null) return false;
+        int[] start = outputCell(drill, item);
+        if(start == null) return false;
+        int prefer = rotTowardTile(consumer.tileX(), consumer.tileY(), drill.tileX(), drill.tileY());
+        int[] trySides = { prefer, (prefer + 1) & 3, (prefer + 3) & 3, (prefer + 2) & 3 };
+        for(int i = 0; i < trySides.length; i++){
+            int[] cell = freeSide(consumer, trySides[i]);
+            if(cell == null) continue;
+            int face = rotTowardTile(cell[0], cell[1], consumer.tileX(), consumer.tileY());
+            if(ColonyMason.routeOnto(item, start[0], start[1], cell[0], cell[1], face)) return true;
+        }
+        int[] belt = ColonyMason.findNearestBelt(item, drill.tileX(), drill.tileY(), 14);
+        if(belt != null){
+            for(int d = 0; d < 4; d++){
+                int ax = belt[0] + dx(d), ay = belt[1] + dy(d);
+                if(Vars.world.build(ax, ay) != null) continue;
+                int face = rotTowardTile(ax, ay, belt[0], belt[1]);
+                if(ColonyMason.routeOnto(item, start[0], start[1], ax, ay, face)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Branche un bâtiment (tourelle ou usine) en piquant sur le convoyeur du même item le plus proche. */
+    static boolean tapBeltToBuilding(Item item, Building target, int maxDist){
+        if(item == null || target == null || !ColonyMason.placeable(Blocks.router)) return false;
+        if(fed(target, item)) return false;
+        int[] belt = ColonyMason.findNearestBelt(item, target.tileX(), target.tileY(), maxDist);
+        if(belt == null) return false;
+        int side = rotTowardTile(target.tileX(), target.tileY(), belt[0], belt[1]);
+        int[] dest = null;
+        for(int t = 0; t < 4 && dest == null; t++){
+            dest = freeSide(target, (side + t) & 3);
+        }
+        if(dest == null) return false;
+        // Trouver une case libre à côté du convoyeur pour démarrer la dérivation après le routeur
+        int[] start = null;
+        int bestD = Integer.MAX_VALUE;
+        for(int d = 0; d < 4; d++){
+            int nx = belt[0] + dx(d), ny = belt[1] + dy(d);
+            if(Vars.world.build(nx, ny) != null) continue;
+            int dist = Math.abs(nx - dest[0]) + Math.abs(ny - dest[1]);
+            if(dist < bestD){
+                bestD = dist;
+                start = new int[]{nx, ny};
+            }
+        }
+        if(start == null) return false;
+        if(!ColonyMason.tapRouter(belt[0], belt[1], item)) return false;
+        int face = rotTowardTile(dest[0], dest[1], target.tileX(), target.tileY());
+        return ColonyMason.routeOnto(item, start[0], start[1], dest[0], dest[1], face);
+    }
+
+    /** Relie directement le four à silicium à l'usine aérienne/terrestre s'ils ne sont pas encore connectés. */
+    static boolean connectFactoryToSmelter(Building factory, Building smelter){
+        if(factory == null || smelter == null || Items.silicon == null) return false;
+        if(fed(factory, Items.silicon)) return false;
+        int fSide = rotTowardTile(factory.tileX(), factory.tileY(), smelter.tileX(), smelter.tileY());
+        int[] into = null;
+        for(int t = 0; t < 4 && into == null; t++){
+            into = freeSide(factory, (fSide + t) & 3);
+        }
+        if(into == null) return false;
+        int sSide = rotTowardTile(smelter.tileX(), smelter.tileY(), factory.tileX(), factory.tileY());
+        int face = rotTowardTile(into[0], into[1], factory.tileX(), factory.tileY());
+        for(int t = 0; t < 4; t++){
+            int side = (sSide + t) & 3;
+            for(int along = 0; along < Math.max(1, smelter.block.size); along++){
+                int[] from = ColonyMason.outside(smelter, side, along);
+                if(from == null || Vars.world.build(from[0], from[1]) != null) continue;
+                if(ColonyMason.routeOnto(Items.silicon, from[0], from[1], into[0], into[1], face)){
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int linkLoose(Item item, int budget){
@@ -673,11 +803,6 @@ public final class ColonyAutopilot{
     static int feed(Item item, Building consumer, int side, int budget){
         if(budget <= 0 || consumer == null || item == null) return budget;
         if(fed(consumer, item)) return budget;
-        int[] cell = null;
-        for(int t = 0; t < 4 && cell == null; t++){
-            cell = freeSide(consumer, (side + t) & 3);
-        }
-        if(cell == null) return budget;
         Building drill = unbelted(item);
         if(drill == null){
             int limit = consumer.block == Blocks.combustionGenerator ? cap(item) + 2 : cap(item);
@@ -690,6 +815,14 @@ public final class ColonyAutopilot{
             drill = Vars.world.build(spot[0], spot[1]);
         }
         if(drill == null || budget < 0) return budget;
+        // Choisir en priorité le côté du consommateur qui fait face à la foreuse ! (Évite les détours/jonctions spaghetti)
+        int preferSide = rotTowardTile(consumer.tileX(), consumer.tileY(), drill.tileX(), drill.tileY());
+        int[] cell = null;
+        int[] trySides = { preferSide, side & 3, (preferSide + 1) & 3, (preferSide + 3) & 3, (preferSide + 2) & 3 };
+        for(int i = 0; i < trySides.length && cell == null; i++){
+            cell = freeSide(consumer, trySides[i]);
+        }
+        if(cell == null) return budget;
         int[] start = outputCell(drill, item);
         if(start == null) return budget;
         int face = rotTowardTile(cell[0], cell[1], consumer.tileX(), consumer.tileY());
@@ -701,11 +834,17 @@ public final class ColonyAutopilot{
         if(budget <= 0 || crafter == null || product == null) return budget;
         if(outputReaches(crafter, product)) return budget;
         int size = Math.max(1, crafter.block.size);
+        CoreBlock.CoreBuild core = ColonyMason.core();
+        int prefer = core != null ? rotTowardTile(crafter.tileX(), crafter.tileY(), core.tileX(), core.tileY()) : crafter.rotation;
         for(int turn = 0; turn < 4; turn++){
-            int side = (crafter.rotation + turn) & 3;
+            int side = (prefer + turn) & 3;
             for(int along = 0; along < size; along++){
                 int[] cell = ColonyMason.outside(crafter, side, along);
                 if(cell == null) continue;
+                if(Vars.world.build(cell[0], cell[1]) != null) continue;
+                int existingLane = ColonyMason.lane(cell[0], cell[1]);
+                if(existingLane >= 0 && existingLane != product.id) continue;
+                if(hasIncomingOtherBelt(cell[0], cell[1], product.id)) continue;
                 if(ColonyMason.routeToCore(product, cell[0], cell[1]) || ColonyMason.extendToCore(product, cell[0], cell[1])){
                     budget--;
                     return budget;
@@ -713,6 +852,20 @@ public final class ColonyAutopilot{
             }
         }
         return budget;
+    }
+
+    private static boolean hasIncomingOtherBelt(int x, int y, int productId){
+        for(int d = 0; d < 4; d++){
+            int nx = x + dx(d), ny = y + dy(d);
+            Building nb = Vars.world.build(nx, ny);
+            if(nb != null && ColonyMason.isBelt(nb.block)){
+                if(nx + dx(nb.rotation) == x && ny + dy(nb.rotation) == y){
+                    int l = ColonyMason.lane(nx, ny);
+                    if(l >= 0 && l != productId) return true;
+                }
+            }
+        }
+        return false;
     }
 
     static boolean outputReaches(Building crafter, Item product){
@@ -1023,33 +1176,69 @@ public final class ColonyAutopilot{
     static void ensurePowerReach(Building target){
         if(target == null || !ColonyMason.placeable(Blocks.powerNode)) return;
         if(!(Blocks.powerNode instanceof PowerNode)) return;
+        relinkAll();
         PowerNode pn = (PowerNode)Blocks.powerNode;
-        float reach = pn.laserRange * Vars.tilesize + target.block.size * Vars.tilesize;
-        boolean[] near = {false};
-        int[] src = {-1, -1};
+        float reach = pn.laserRange * Vars.tilesize;
+        // Déjà alimenté par un réseau qui produit de l'énergie ?
+        if(target.power != null && target.power.graph != null && target.power.graph.getLastPowerProduced() > 0.01f){
+            return;
+        }
+        if(ColonyMason.hasQueued(Blocks.powerNode)){
+            return;
+        }
+        // Chercher le PowerNode le plus proche appartenant à un réseau qui produit de l'énergie (ou un générateur)
+        final Building[] bestPowered = {null};
+        final float[] bestPoweredDst = {Float.MAX_VALUE};
+        final Building[] bestAnyNode = {null};
+        final float[] bestAnyDst = {Float.MAX_VALUE};
         ColonyMason.eachPlaced(b -> {
-            if(!(b.block instanceof PowerNode)) return;
-            if(b.dst(target) <= reach) near[0] = true;
-            src[0] = b.tileX();
-            src[1] = b.tileY();
-        });
-        if(!near[0]){
-            if(src[0] >= 0){
-                int mx = (src[0] + target.tileX()) / 2;
-                int my = (src[1] + target.tileY()) / 2;
-                int[] spot = ColonyMason.findSpot(Blocks.powerNode, mx, my, 4, false);
-                if(spot != null) ColonyMason.placeBlock(Blocks.powerNode, spot[0], spot[1], 0);
-            }else{
-                placeNode(target);
+            if(b == target) return;
+            float d = b.dst(target);
+            if(b.block instanceof PowerNode){
+                if(d < bestAnyDst[0]){
+                    bestAnyDst[0] = d;
+                    bestAnyNode[0] = b;
+                }
+                if(b.power != null && b.power.graph != null && b.power.graph.getLastPowerProduced() > 0.01f && d < bestPoweredDst[0]){
+                    bestPoweredDst[0] = d;
+                    bestPowered[0] = b;
+                }
+            }else if(b.block == Blocks.combustionGenerator && d < bestPoweredDst[0]){
+                bestPoweredDst[0] = d;
+                bestPowered[0] = b;
             }
+        });
+        Building src = bestPowered[0] != null ? bestPowered[0] : bestAnyNode[0];
+        if(src == null){
+            placeNode(target);
+            relinkAll();
+            return;
+        }
+        float dTiles = (float)Math.hypot(target.tileX() - src.tileX(), target.tileY() - src.tileY());
+        if(src.block instanceof PowerNode && dTiles <= pn.laserRange + 0.25f){
+            relinkAll();
+            return;
+        }
+        // Chaînage propre par sauts de <= 5 tuiles (portée PowerNode = 6 tuiles)
+        float step = Math.min(5.0f, Math.max(2.0f, dTiles - 1.5f));
+        int nx = src.tileX() + Math.round((target.tileX() - src.tileX()) * (step / Math.max(1f, dTiles)));
+        int ny = src.tileY() + Math.round((target.tileY() - src.tileY()) * (step / Math.max(1f, dTiles)));
+        int[] spot = ColonyMason.findSpot(Blocks.powerNode, nx, ny, 2, false);
+        if(spot == null) spot = ColonyMason.findSpot(Blocks.powerNode, nx, ny, 3, true);
+        if(spot != null && ColonyMason.canAfford(Blocks.powerNode)){
+            ColonyMason.placeBlock(Blocks.powerNode, spot[0], spot[1], 0);
         }
         relinkAll();
     }
 
     static void relinkAll(){
-        ColonyMason.eachPlaced(b -> {
-            if(b.block instanceof PowerNode) ColonyMason.relink(b);
-        });
+        if(Groups.build == null) return;
+        Team team = ColonyMason.team();
+        for(Building b : Groups.build){
+            if(b != null && b.team == team && b.block instanceof PowerNode){
+                ColonyMason.relink(b);
+            }
+        }
     }
 
     private static int ensureDefense(CoreBlock.CoreBuild core, int budget){
@@ -1549,9 +1738,26 @@ public final class ColonyAutopilot{
         if(Groups.build == null) return null;
         for(Building b : Groups.build){
             if(b == null || !(b.block instanceof Drill) || ColonyMason.drillItem(b) != item) continue;
+            if(item == Items.coal && touchesBlock(b, Blocks.combustionGenerator)) continue;
             if(!hasAnyBelt(b, item)) return b;
         }
         return null;
+    }
+
+    private static boolean touchesBlock(Building drill, Block target){
+        if(drill == null || target == null) return false;
+        int size = drill.block.size;
+        int o = -(size - 1) / 2;
+        for(int dx = 0; dx < size; dx++){
+            for(int dy = 0; dy < size; dy++){
+                int x = drill.tileX() + o + dx;
+                int y = drill.tileY() + o + dy;
+                for(int d = 0; d < 4; d++){
+                    if(blockAt(x + dx(d), y + dy(d)) == target) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasAnyBelt(Building drill, Item item){

@@ -1,0 +1,28 @@
+Je développe un bot 100 % autonome (zéro intervention humaine après le chargement de carte) pour Mindustry v8 (build 160.8, Serpulo) en mod Java (`vals34/mindustry-colonie-ia`), avec une contrainte stricte de zéro triche : `directPlaced == 0` (chaque bloc doit être construit légalement par Alpha / Polys via de vrais `BuildPlan`, sans aucun placement direct serveur).
+
+### Objectif
+Passer d'un prototype v2 fragile à un bot **vraiment fort et intelligent** capable de battre **au moins 10 défis / cartes Serpulo distincts** (survie multi-vagues, goulets d'étranglement, vagues aériennes, vagues terrestres lourdes, gisements distants, rush Silicium/Mono/Poly, et destruction complète du cœur ennemi sur cartes d'attaque comme Fungal Pass / Extraction Outpost / Fortress / Wasteland), avec des bases visuellement propres (pas de spaghetti, foreuses compactées, convoyeurs sans cul-de-sac, tourelles réellement alimentées).
+
+### Pourquoi notre v2 était faible (constaté en mode graphique + headless)
+1. `touchesPlayerBuilding(drill, x, y)` interdisait de coller deux foreuses 2×2 sur un même gisement → production de cuivre/plomb anémique.
+2. Le routage convoyeur `straightToCore` n'avait ni `BridgeConveyor`, ni fusion sur des troncs communs, ni `UnderflowGate` → convoyeurs bloqués ou en cul-de-sac, foreuses non reliées.
+3. Placement ad-hoc bloc par bloc dans une boucle bloquante `if (...) return;` → blocages de phase ("épargne convoyeurs" ou "épargne usine air").
+4. Défenses posées sans le pathfinder du jeu, sans munitions garanties, et pas de Monos/Polys ni d'assauts groupés.
+
+### Architecture v3 prévue (basée sur les API natives de Mindustry 160.8)
+- **Module A — `ColonyTerrainAnalyzer`** : utilise `Pathfinder.getField(waveTeam, costGround, fieldCore).completeWeights` (comme `BaseBuilderAI`) pour suivre le chemin exact des ennemis depuis chaque spawn jusqu'au cœur, trouver le vrai goulet d'étranglement naturel (raycast perpendiculaire), repérer les couloirs aériens, regrouper les gisements par BFS et repérer l'eau pour les Steam Generators.
+- **Module B — `ColonyDrillPacker` & `ColonyBeltRouter`** : packing en peigne 2 rangées de foreuses 2×2 par gisement (zéro minerai mélangé, débit plafonné au max du convoyeur 5 items/s ou 10 items/s titane) + A* 3D `(x, y, dir)` qui fusionne sur les troncs du même minerai (coût 0.15), croise avec `Junction`, saute 1–3 obstacles avec `BridgeConveyor` (`Point2(dx, dy)`), et interdit les chaînes de routeurs.
+- **Module C — `ColonySchematicStamper`** : pose de 6 schémas/stamps Serpulo compacts et vérifiés via `Schematics.rotate` + `Vars.schematics.toPlans` → `unit.addBuild(BuildPlan)` (Graphite 2x, Silicium 2x, Coal Power 4x, Steam Power 2x, Usine Air+Poly avec `AirFactory` collé à `AdditiveReconstructor`, Bunker de goulet Murs + Duo/Arc/Hail + `Mender` + `PowerNode`) + réutilisation éventuelle des 211 schémas natifs de `Vars.bases` (`BaseRegistry`).
+- **Module D — `ColonyCommander`** : ordonnanceur non bloquant par utilité : troncs Cuivre/Plomb → Bunker au goulet → Power Charbon + Graphite + Silicium → **4–6 Monos + 3–4 Polys** → montée en puissance défensive → assauts groupés style `RtsAI` (8+ Flares / 5+ Horizons / 6+ Maces, jamais au compte-gouttes).
+- **Tests** : benchmark parallèle headless sur 12 vraies cartes `.msav` du JAR `server-160.8.jar` à vitesse débridée + captures graphiques réelles (Xvfb + llvmpipe).
+
+### Ce que je te demande (sois critique, concret et sans langue de bois)
+1. **Angles morts et pièges mortels** de cette architecture v3 sur Mindustry 160.8 (API, edge cases Java/Arc, physique des convoyeurs/bridges/junctions, gestion du Core/Unloader, IA des unités, cartes d'attaque).
+2. **Qu'est-ce qui ferait vraiment la différence** entre un bot "correct" (qui passe 5–6 cartes) et un bot **vraiment balèze** (qui passe 10–12 cartes Serpulo dont les cartes d'attaque fortifiées) ?
+3. **Priorité d'implémentation et compromis intelligents** : qu'est-ce qu'il faut simplifier pour que ce soit ultra-robuste (au lieu d'être fragile et sur-complexifié), et quels algorithmes exacts recommandes-tu pour :
+   - le routage multi-sources convoyeurs/jonctions/bridges sans blocage ni mélange d'items,
+   - l'alimentation fiable des usines (Charbon + Sable → Silicium → Usine Air/Sol) et des tourelles au goulet,
+   - la logique d'assaut sur cartes d'attaque (Fungal Pass, Extraction Outpost, Fortress, Wasteland).
+4. **Tests et accélération** : meilleurs moyens dans Mindustry 160.8 de valider vite (headless parallèle + accélération graphique + métriques qui détectent vraiment les bases "débiles" vs intelligentes).
+
+Réponds en français, de façon très technique, structurée et directement actionnable pour l'implémentation Java.

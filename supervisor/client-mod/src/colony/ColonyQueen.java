@@ -231,7 +231,7 @@ public final class ColonyQueen{
         }else if(stance == STANCE_ECONOMY){
             // Raid autonome dès qu'une escouade de combat est prête et que la base est calme
             int dir = strongestDir();
-            boolean enemyCoreRaid = hasEnemyCore && combatUnits >= 3 && threat == 0 && coreHpFrac > 0.7f;
+            boolean enemyCoreRaid = hasEnemyCore && combatUnits >= 5 && threat == 0 && coreHpFrac > 0.7f;
             boolean pheromoneRaid = dir >= 0 && threat == 0 && coreHpFrac > 0.8f && pheromone[dir] > 0.4f && ticks > 10 * 60;
             if(enemyCoreRaid || pheromoneRaid){
                 stance = STANCE_RAID;

@@ -3,481 +3,766 @@ package colony;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
+import mindustry.content.UnitTypes;
+import mindustry.game.Team;
 import mindustry.gen.Building;
+import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.type.Item;
+import mindustry.type.UnitType;
 import mindustry.world.Block;
-import mindustry.world.blocks.power.PowerGraph;
-import mindustry.world.blocks.production.GenericCrafter;
+import mindustry.world.Build;
+import mindustry.world.Tile;
+import mindustry.world.blocks.production.Drill;
 import mindustry.world.blocks.storage.CoreBlock;
+import mindustry.world.blocks.units.UnitFactory;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Cerveau modulaire du Bot Autonome v1 (Serpulo).
- * Boucle fermée sans intervention humaine :
- *   1. Économie de démarrage (Cuivre + Plomb -> cœur, priorité flux cuivre avant dépenses)
- *   2. Défense précoce (Duos alimentés + murs orientés vers la menace)
- *   3. Énergie & industrie (Graphite, Silicium, Générateurs + Pylônes sur le four)
- *   4. Production d'unités (AirFactory Flares/Monos + GroundFactory Daggers)
- *   5. Auto-amélioration continue (goulots énergie, défense évolutive Duo/Scatter/Arc/Murs,
- *      foreuses, 2e usine).
+ * Cerveau autonome v4 :
+ * - Forages 2x2 alignés en phase optimale + tronc unique Steiner sans contamination
+ * - Défense murée + Duos alimentés par tapis + Arcs électriques tôt (avant Silicium sur survie !)
+ * - Module Silicium haute capacité (2 Charbon + 4 Sable par four, zéro contamination)
+ * - Usines d'unités alimentées en Silicium (+ Plomb pour GroundFactory !) + assaut coordonné
  */
 public final class ColonyBotBrain{
-    private static int pressExportTries;
-    private static int siliconExportTries;
+    private static int stepCount;
+    private static int lastPruneStep;
+    private static int lastPowerRelinkStep;
+    private static boolean coalUnbuildable;
 
     private ColonyBotBrain(){
     }
 
     public static void reset(){
-        pressExportTries = 0;
-        siliconExportTries = 0;
+        stepCount = 0;
+        lastPruneStep = 0;
+        lastPowerRelinkStep = 0;
+        coalUnbuildable = false;
+        ColonyBeltRouter.clearCooldowns();
+    }
+
+    public static boolean shouldCoreUnitRaid(){
+        return ColonyTerrain.isAttackMap() && coalUnbuildable && ColonyMason.count(Blocks.airFactory) == 0;
     }
 
     public static void step(){
         CoreBlock.CoreBuild core = ColonyMason.core();
-        if(core == null){
-            ColonyAutopilot.setPhase("pas de cœur");
-            return;
-        }
-        int cu = core.items == null ? 0 : core.items.get(Items.copper);
-        int pb = core.items == null ? 0 : core.items.get(Items.lead);
+        if(core == null || core.items == null || Vars.world == null) return;
+        if(ColonyAutopilot.coreUnit() == null) return;
 
-        // --- PHASE 1 : Bootstrap Cuivre + Plomb ---
-        if(ColonyAutopilot.stepDrills(Items.copper, 3)){
+        stepCount++;
+        ColonyTerrain.ensureAnalyzed();
+
+        boolean attackMap = ColonyTerrain.isAttackMap();
+        boolean airThreat = ColonyTerrain.airThreat();
+        int fronts = Math.max(1, ColonyTerrain.fronts().size());
+        int cu = core.items.get(Items.copper);
+        int pb = core.items.get(Items.lead);
+        int si = core.items.get(Items.silicon);
+
+        int cuDrills = ColonyMason.countDrillsFor(Items.copper);
+        int pbDrills = ColonyMason.countDrillsFor(Items.lead);
+        int coalDrills = ColonyMason.countDrillsFor(Items.coal);
+        int sandDrills = ColonyMason.countDrillsFor(Items.sand);
+        int duos = ColonyMason.count(Blocks.duo);
+        int scatters = ColonyMason.count(Blocks.scatter);
+        int walls = ColonyMason.count(Blocks.copperWall);
+        int largeWalls = ColonyMason.count(Blocks.copperWallLarge);
+        int arcs = ColonyMason.count(Blocks.arc);
+        int gens = ColonyMason.count(Blocks.combustionGenerator);
+        int smelters = ColonyMason.count(Blocks.siliconSmelter);
+        int airFactories = ColonyMason.count(Blocks.airFactory);
+        int groundFactories = ColonyMason.count(Blocks.groundFactory);
+
+        configureFactories(attackMap);
+        if(stepCount - lastPowerRelinkStep >= 5){
+            lastPowerRelinkStep = stepCount;
+            ColonyAutopilot.relinkAll();
+        }
+
+        // 1. Semence Cuivre & Plomb (2 Cu + 1 Pb connectées en tronc unique Steiner)
+        if(cuDrills < 2 && placeDrill(Items.copper, core.tileX(), core.tileY(), 48)){
             ColonyAutopilot.setPhase("forage cuivre");
             return;
         }
-        if(ColonyAutopilot.stepLink(Items.copper)){
-            ColonyAutopilot.setPhase("flux cuivre");
+        if(connectUnlinkedDrillToCore(Items.copper)){
+            ColonyAutopilot.setPhase("tronc cuivre");
             return;
         }
-        if(ColonyAutopilot.stepDrills(Items.lead, 2)){
+        if(pbDrills < 1 && placeDrill(Items.lead, core.tileX(), core.tileY(), 55)){
             ColonyAutopilot.setPhase("forage plomb");
             return;
         }
-        if(ColonyAutopilot.stepLink(Items.lead)){
+        if(connectUnlinkedDrillToCore(Items.lead)){
+            ColonyAutopilot.setPhase("tronc plomb");
+            return;
+        }
+
+        // 2. Défense initiale murée (AVANT forages #3-5 : Grands murs + Duos + Scatters)
+        if(!attackMap){
+            int wantInitDuos = airThreat ? 4 : 5;
+            int wantInitScat = airThreat ? 3 : 2;
+            int wantInitLargeWalls = Math.min(3, 1 + fronts);
+            boolean needScatterNow = scatters < (airThreat ? 3 : 1) && pb >= 45 && duos >= 3 && ColonyMason.placeable(Blocks.scatter);
+            if(needScatterNow && cu < 85){
+                ColonyAutopilot.setPhase("économie scatter");
+                return;
+            }
+            boolean initDefMissing = duos < wantInitDuos
+                || largeWalls < wantInitLargeWalls
+                || (scatters < wantInitScat && pb >= 45 && cu >= 85);
+            if(initDefMissing && ColonyDefensePlanner.stepDefense(true)){
+                ColonyAutopilot.setPhase("défense initiale");
+                return;
+            }
+        }else if(duos < 3 || largeWalls < 1 || (scatters < 1 && pb >= 45 && cu >= 85)){
+            if(ColonyDefensePlanner.stepDefense(true)){
+                ColonyAutopilot.setPhase("défense avant-poste");
+                return;
+            }
+        }
+
+        // 3. Économie de base rapide (3 Cu + 2 Pb AVANT énergie/arcs/silicium, puis 5 Cu + 3-4 Pb après !)
+        boolean hasCoal = ColonyMason.orePresent(Items.coal, 110);
+        boolean hasSand = ColonyMason.orePresent(Items.sand, 110);
+        boolean powerOnline = gens >= 1 && (attackMap ? smelters > 0 : (arcs >= 2 || !hasCoal));
+        int targetCu = (powerOnline || !hasCoal) ? 5 : 3;
+        int targetPb = (powerOnline || !hasCoal) ? (airThreat ? 4 : 3) : 2;
+        if(cuDrills < targetCu && cu >= 18 && placeDrill(Items.copper, core.tileX(), core.tileY(), 60)){
+            ColonyAutopilot.setPhase("packing cuivre");
+            return;
+        }
+        if(connectUnlinkedDrillToCore(Items.copper)){
+            ColonyAutopilot.setPhase("flux cuivre");
+            return;
+        }
+        if(pbDrills < targetPb && cu >= 20 && placeDrill(Items.lead, core.tileX(), core.tileY(), 65)){
+            ColonyAutopilot.setPhase("packing plomb");
+            return;
+        }
+        if(connectUnlinkedDrillToCore(Items.lead)){
             ColonyAutopilot.setPhase("flux plomb");
             return;
         }
 
-        // Ne rien dépenser tant qu'au moins 1 foreuse cuivre n'est pas reliée au cœur
-        if(ColonyMason.countDrillsFor(Items.copper) < 2){
-            ColonyAutopilot.setPhase("attente cuivre");
+        // 4a. PRIORITÉ ABSOLUE USINES D'UNITÉS : alimenter (Silicium + Plomb !) et poser dès qu'on a le Silicium
+        int totalFactories = airFactories + groundFactories;
+        if(totalFactories > 0 && powerAndFeedUnitFactories(core)){
+            ColonyAutopilot.setPhase("alimentation usines");
             return;
         }
-
-        // --- PHASE 2 : Défense précoce (2 Duos + 4 Murs, rapide mais sobre en cuivre) ---
-        int earlyDuos = ColonyMason.countIncludingQueued(Blocks.duo);
-        if(earlyDuos < 2 && ColonyMason.placeable(Blocks.duo)){
-            if(!ColonyMason.canAfford(Blocks.duo)){
-                ColonyAutopilot.setPhase("épargne défense");
+        boolean heavyEnemyAA = attackMap && countEnemyScatters() >= 3;
+        int wantGroundFactories = heavyEnemyAA ? 2 : 0;
+        if(groundFactories < wantGroundFactories && gens >= 2
+            && ColonyMason.canAfford(Blocks.groundFactory) && ColonyMason.placeable(Blocks.groundFactory)){
+            Building sm0 = firstBlock(Blocks.siliconSmelter);
+            boolean placed = (sm0 != null && placeAdjacentOrNear(Blocks.groundFactory, sm0.tileX(), sm0.tileY(), 14, 3))
+                || placeAdjacentOrNear(Blocks.groundFactory, core.tileX(), core.tileY(), 20, 3);
+            if(placed){
+                ColonyAutopilot.setPhase("usine terrestre");
                 return;
             }
-            ColonyAutopilot.setPhase("défense précoce");
-            if(placeDefenseTurret(core, Blocks.duo, Items.copper, earlyDuos)) return;
         }
-        int earlyWalls = ColonyMason.countIncludingQueued(Blocks.copperWall);
-        if(earlyWalls < 4 && ColonyMason.placeable(Blocks.copperWall) && cu >= 40){
-            ColonyAutopilot.setPhase("murs défense");
-            if(placeFrontWall(core, Blocks.copperWall, earlyWalls)) return;
-        }
-
-        // --- PHASE 3 : Industrie (Silicium prioritaire pour les unités, puis Graphite) & Énergie ---
-        if(ColonyMason.countIncludingQueued(Blocks.siliconSmelter) < 1 && ColonyMason.placeable(Blocks.siliconSmelter)
-            && ColonyMason.orePresent(Items.sand, 40) && ColonyMason.orePresent(Items.coal, 40)){
-            if(!ColonyMason.canAfford(Blocks.siliconSmelter)){
-                ColonyAutopilot.setPhase("épargne silicium");
+        int wantAirFactories = attackMap ? (heavyEnemyAA ? 1 : 2) : 1;
+        boolean enoughGens = (airFactories == 0 && gens >= 1) || (airFactories == 1 && gens >= 3);
+        boolean readyForAir = !heavyEnemyAA || groundFactories >= 1;
+        if(readyForAir && airFactories < wantAirFactories && enoughGens
+            && ColonyMason.canAfford(Blocks.airFactory) && ColonyMason.placeable(Blocks.airFactory)){
+            Building sm0 = firstBlock(Blocks.siliconSmelter);
+            boolean placed = (sm0 != null && placeAdjacentOrNear(Blocks.airFactory, sm0.tileX(), sm0.tileY(), 12, 2))
+                || placeAdjacentOrNear(Blocks.airFactory, core.tileX(), core.tileY(), 18, 3);
+            if(placed){
+                ColonyAutopilot.setPhase("usine aérienne");
                 return;
             }
-            ColonyAutopilot.setPhase("silicium");
-            if(ColonyAutopilot.placeNearOre(Blocks.siliconSmelter, Items.sand, 0)) return;
         }
 
-        Building smelter = ColonyMason.first(Blocks.siliconSmelter);
-        Building press = ColonyMason.first(Blocks.graphitePress);
-        if(smelter != null){
-            ColonyAutopilot.unclog(smelter, Items.sand, Items.coal);
-            ColonyAutopilot.unclog(smelter, Items.coal, Items.sand);
-            ColonyAutopilot.silenceLeak(smelter, Items.coal, Blocks.graphitePress);
-            unclogInputBelts(smelter, Items.silicon);
-        }
-
-        Building anchor = smelter != null ? smelter : press;
-        if(anchor != null && ColonyMason.countIncludingQueued(Blocks.combustionGenerator) < 2
-            && ColonyMason.placeable(Blocks.combustionGenerator)){
-            if(!ColonyMason.canAfford(Blocks.combustionGenerator)){
-                ColonyAutopilot.setPhase("épargne énergie");
-                return;
+        // 4b. Énergie charbon + ARCS ÉLECTRIQUES TÔT sur survie (bloque Maze & Labyrinth avant Vague 2-3 !)
+        if(hasCoal){
+            if(coalDrills < 1 && cu >= 18){
+                if(placeDrill(Items.coal, core.tileX(), core.tileY(), 75)){
+                    coalUnbuildable = false;
+                    ColonyAutopilot.setPhase("forage charbon");
+                    return;
+                }else{
+                    coalUnbuildable = true;
+                }
             }
-            ColonyAutopilot.setPhase("énergie");
-            if(ColonyAutopilot.placeGenerator(anchor)) return;
-        }
-        // S'assurer qu'un pylône existe près du four à silicium ET que les générateurs sont reliés !
-        if(smelter != null && ColonyMason.countIncludingQueued(Blocks.powerNode) < 1 && ColonyMason.placeable(Blocks.powerNode)){
-            ColonyAutopilot.setPhase("énergie");
-            if(ColonyAutopilot.placeNode(smelter)) return;
-        }
-        if(smelter != null){
-            ColonyAutopilot.ensurePowerReach(smelter);
-        }
-        ColonyMason.eachPlaced(b -> {
-            if(b.block == Blocks.combustionGenerator){
-                ColonyAutopilot.ensurePowerReach(b);
-            }
-        });
-        ColonyAutopilot.relinkAll();
-
-        if(ColonyAutopilot.stepDrills(Items.coal, 4)){
-            ColonyAutopilot.setPhase("forage charbon");
-            return;
-        }
-        if(ColonyAutopilot.stepDrills(Items.sand, 3)){
-            ColonyAutopilot.setPhase("forage sable");
-            return;
-        }
-        if(cu < 25){
-            ColonyAutopilot.setPhase("épargne convoyeurs");
-            return;
-        }
-        if(smelter != null && !ColonyAutopilot.outputReaches(smelter, Items.silicon) && cu >= 25 && siliconExportTries < 12){
-            siliconExportTries++;
-            ColonyAutopilot.setPhase("flux silicium");
-            int before = ColonyMason.directPlaced() + ColonyMason.plansQueued();
-            ColonyAutopilot.exportOutput(smelter, Items.silicon, 1);
-            if(ColonyMason.directPlaced() + ColonyMason.plansQueued() > before) return;
-        }
-        if(smelter != null && !ColonyAutopilot.fed(smelter, Items.coal)){
-            ColonyAutopilot.setPhase("flux silicium");
-            int before = ColonyMason.directPlaced() + ColonyMason.plansQueued();
-            for(int s = 0; s < 4 && !ColonyAutopilot.fed(smelter, Items.coal); s++){
-                ColonyAutopilot.feed(Items.coal, smelter, s, 1);
-                if(ColonyMason.directPlaced() + ColonyMason.plansQueued() > before) return;
-            }
-        }
-        if(smelter != null && !ColonyAutopilot.fed(smelter, Items.sand)){
-            ColonyAutopilot.setPhase("flux silicium");
-            int before = ColonyMason.directPlaced() + ColonyMason.plansQueued();
-            for(int s = 0; s < 4 && !ColonyAutopilot.fed(smelter, Items.sand); s++){
-                ColonyAutopilot.feed(Items.sand, smelter, (smelter.rotation + 3 + s) & 3, 1);
-                if(ColonyMason.directPlaced() + ColonyMason.plansQueued() > before) return;
-            }
-        }
-        if(ColonyAutopilot.stepFeedGenerators()){
-            ColonyAutopilot.setPhase("énergie");
-            return;
-        }
-        // Si le four manque encore d'énergie ou d'ingrédients alors qu'on a du cuivre, forcer la réparation des flux
-        if(smelter != null && cu >= 50){
-            boolean lowPower = smelter.power == null || smelter.power.status < 0.5f;
-            if(lowPower){
-                ColonyAutopilot.ensurePowerReach(smelter);
-                ColonyAutopilot.relinkAll();
-                if(ColonyAutopilot.stepDrills(Items.coal, 6)){
+            List<Building> coalList = allDrillsFor(Items.coal);
+            if(!coalList.isEmpty()){
+                coalUnbuildable = false;
+                Building coal0 = coalList.get(0);
+                int wantGensNow = attackMap ? (totalFactories >= 1 ? 4 : 2) : 2;
+                if(gens < wantGensNow && cu >= 25 && pb >= 15 && ColonyMason.canAfford(Blocks.combustionGenerator)){
+                    Building hostCoal = coalList.get(Math.min(gens / 2, coalList.size() - 1));
+                    if(placeTouchingDrill(Blocks.combustionGenerator, hostCoal)
+                        || placeAdjacentOrNear(Blocks.combustionGenerator, hostCoal.tileX(), hostCoal.tileY(), 6, 1)){
+                        ColonyAutopilot.setPhase("générateur");
+                        return;
+                    }
+                }
+                if(feedUnfedGenerators()){
                     ColonyAutopilot.setPhase("charbon énergie");
                     return;
                 }
-                if(ColonyAutopilot.stepFeedGenerators()){
-                    ColonyAutopilot.setPhase("énergie");
-                    return;
+
+                // SURVIE : poser 2-3 Arcs alimentés + routeur Duos AVANT de construire la chaîne Silicium !
+                if(!attackMap && gens >= 1){
+                    int wantEarlyArcs = Math.min(3, 1 + fronts);
+                    if(arcs < wantEarlyArcs && cu >= 50 && pb >= 50 && ColonyMason.placeable(Blocks.arc)){
+                        if(ColonyDefensePlanner.stepDefense(true)){
+                            ColonyAutopilot.setPhase("arcs défense");
+                            return;
+                        }
+                    }
+                    if(ColonyDefensePlanner.stepFeedTurrets()){
+                        ColonyAutopilot.setPhase("alimentation arcs");
+                        return;
+                    }
+                }
+
+                // 4c. Module Silicium haute capacité (2 Charbon + 4 Sable par four, zéro contamination)
+                if(hasSand && gens >= 1){
+                    if(coalDrills < 2 && cu >= 18 && placeDrill(Items.coal, core.tileX(), core.tileY(), 85)){
+                        ColonyAutopilot.setPhase("forage charbon");
+                        return;
+                    }
+                    if(smelters < 1 && cu >= 30 && pb >= 25 && ColonyMason.canAfford(Blocks.siliconSmelter) && ColonyMason.placeable(Blocks.siliconSmelter)){
+                        int[] anchor = findSiliconAnchor(core);
+                        if(placeAdjacentOrNear(Blocks.siliconSmelter, anchor[0], anchor[1], 14, 3)){
+                            ColonyAutopilot.setPhase("four silicium");
+                            return;
+                        }
+                    }
+
+                    Building smelter0 = firstBlock(Blocks.siliconSmelter);
+                    if(smelter0 != null){
+                        if(chainPowerTo(smelter0)){
+                            ColonyAutopilot.setPhase("chaîne électrique");
+                            return;
+                        }
+                        if(sandDrills < 2 && cu >= 18 && placeDrill(Items.sand, smelter0.tileX(), smelter0.tileY(), 110)){
+                            ColonyAutopilot.setPhase("forage sable");
+                            return;
+                        }
+                        if(coalDrills < 3 && cu >= 18 && placeDrill(Items.coal, smelter0.tileX(), smelter0.tileY(), 100)){
+                            ColonyAutopilot.setPhase("forage charbon");
+                            return;
+                        }
+                        if(feedAllSmelters()){
+                            ColonyAutopilot.setPhase("flux silicium");
+                            return;
+                        }
+                        if(exportAllSmelters(core)){
+                            ColonyAutopilot.setPhase("export silicium");
+                            return;
+                        }
+                        int wantSand4c = attackMap ? (smelters >= 2 ? 6 : 4) : 4;
+                        int wantCoal4c = attackMap ? (smelters >= 2 ? 6 : 4) : 3;
+                        if(sandDrills < wantSand4c && cu >= 18 && placeDrill(Items.sand, smelter0.tileX(), smelter0.tileY(), 110)){
+                            ColonyAutopilot.setPhase("forage sable+");
+                            return;
+                        }
+                        if(coalDrills < wantCoal4c && cu >= 18 && placeDrill(Items.coal, smelter0.tileX(), smelter0.tileY(), 100)){
+                            ColonyAutopilot.setPhase("forage charbon+");
+                            return;
+                        }
+                        if(attackMap && smelters < 2 && coalDrills >= 3 && sandDrills >= 3 && cu >= 30 && pb >= 25
+                            && ColonyMason.canAfford(Blocks.siliconSmelter) && ColonyMason.placeable(Blocks.siliconSmelter)){
+                            int[] anchor = findSiliconAnchor(core);
+                            if(placeAdjacentOrNear(Blocks.siliconSmelter, anchor[0], anchor[1], 14, 3)){
+                                ColonyAutopilot.setPhase("2e four silicium");
+                                return;
+                            }
+                        }
+                    }
                 }
             }
-            if(smelter.items != null && smelter.items.get(Items.sand) == 0 && !ColonyAutopilot.fed(smelter, Items.sand)){
-                if(ColonyAutopilot.stepDrills(Items.sand, 4)) return;
-            }
-            if(smelter.items != null && smelter.items.get(Items.coal) == 0 && !ColonyAutopilot.fed(smelter, Items.coal)){
-                if(ColonyAutopilot.stepDrills(Items.coal, 6)) return;
-            }
-        }
-        // 1 Scatter anti-air précoce dès qu'on a cuivre + plomb pour détruire les Flares ennemis
-        if(ColonyMason.countIncludingQueued(Blocks.scatter) < 1 && cu >= 120 && pb >= 100
-            && ColonyMason.placeable(Blocks.scatter) && ColonyMason.canAfford(Blocks.scatter)){
-            ColonyAutopilot.setPhase("défense anti-air");
-            if(placeDefenseTurret(core, Blocks.scatter, Items.lead, 2)) return;
-        }
-        if(smelter != null && !ColonyAutopilot.outputReaches(smelter, Items.silicon) && cu >= 25 && siliconExportTries < 8){
-            siliconExportTries++;
-            ColonyAutopilot.setPhase("flux silicium");
-            ColonyAutopilot.exportOutput(smelter, Items.silicon, 1);
-            return;
-        }
-        // Raccorder les Duos déjà construits à une ligne de cuivre si possible
-        if(cu >= 40 && feedUnfedTurrets()){
-            ColonyAutopilot.setPhase("flux munitions");
-            return;
         }
 
-        // --- PHASE 4 : Usines d'unités (AirFactory prioritaire, puis GroundFactory) ---
-        // Si des ennemis attaquent et qu'on a du cuivre, monter à 3 Duos pour tenir les vagues
-        if(ColonyControl.queen.threat >= 1 && ColonyMason.countIncludingQueued(Blocks.duo) < 3 && cu >= 80
-            && ColonyMason.placeable(Blocks.duo) && ColonyMason.canAfford(Blocks.duo)){
+        // 5. Renforcement défensif complet (Arcs, Menders, 10-12 Duos, 3-5 Scatters, Grands murs, routeurs tapis)
+        boolean savingForAirFactory = !attackMap && airFactories == 0 && smelters >= 1 && si >= 25 && (cu < 95 || pb < 105);
+        if(!savingForAirFactory && ColonyDefensePlanner.stepDefense(false)){
             ColonyAutopilot.setPhase("renfort défense");
-            if(placeDefenseTurret(core, Blocks.duo, Items.copper, ColonyMason.countIncludingQueued(Blocks.duo))) return;
+            return;
         }
-        int airCount = ColonyMason.countIncludingQueued(Blocks.airFactory);
-        if(airCount < 1 && ColonyMason.placeable(Blocks.airFactory)){
-            if(!ColonyMason.canAfford(Blocks.airFactory)){
-                // Tant qu'on attend le silicium/cuivre pour l'usine, laisser la défense se renforcer si menacée
-                if(ColonyControl.queen.threat >= 1 && ColonyMason.countIncludingQueued(Blocks.duo) < 4 && cu >= 120){
-                    ColonyAutopilot.setPhase("renfort défense");
-                    if(placeDefenseTurret(core, Blocks.duo, Items.copper, ColonyMason.countIncludingQueued(Blocks.duo))) return;
-                }
-                ColonyAutopilot.setPhase("épargne usine air");
-                return;
-            }
-            ColonyAutopilot.setPhase("usine aérienne");
-            if(placeFactory(Blocks.airFactory, smelter, core)) return;
-        }
-        ColonyAutopilot.configureFactories();
-
-        Building airFact = ColonyMason.first(Blocks.airFactory);
-        if(airFact != null){
-            ColonyAutopilot.ensurePowerReach(airFact);
-            if(ColonyAutopilot.branchToFactory(airFact, Items.silicon)){
-                ColonyAutopilot.setPhase("flux usine");
-                return;
-            }
-        }
-
-        // Presse à graphite ensuite (une fois l'usine aérienne en place)
-        if(ColonyMason.countIncludingQueued(Blocks.graphitePress) < 1 && ColonyMason.placeable(Blocks.graphitePress) && cu >= 90){
-            ColonyAutopilot.setPhase("graphite");
-            if(ColonyAutopilot.placeNearOre(Blocks.graphitePress, Items.coal, 0)) return;
-        }
-        press = ColonyMason.first(Blocks.graphitePress);
-        if(press != null && !ColonyAutopilot.fed(press, Items.coal)){
-            ColonyAutopilot.setPhase("flux graphite");
-            int before = ColonyMason.directPlaced() + ColonyMason.plansQueued();
-            ColonyAutopilot.feed(Items.coal, press, (press.rotation + 1) & 3, 1);
-            if(ColonyMason.directPlaced() + ColonyMason.plansQueued() > before || ColonyAutopilot.fed(press, Items.coal)) return;
-        }
-        if(press != null && !ColonyAutopilot.outputReaches(press, Items.graphite) && cu >= 25 && pressExportTries < 6){
-            pressExportTries++;
-            ColonyAutopilot.setPhase("flux graphite");
-            ColonyAutopilot.exportOutput(press, Items.graphite, 1);
+        if(ColonyDefensePlanner.stepFeedTurrets()){
+            ColonyAutopilot.setPhase("alimentation défense");
             return;
         }
 
-        int groundCount = ColonyMason.countIncludingQueued(Blocks.groundFactory);
-        if(groundCount < 1 && ColonyMason.placeable(Blocks.groundFactory) && cu >= 80 && pb >= 60){
-            ColonyAutopilot.setPhase("usine terrestre");
-            if(placeFactory(Blocks.groundFactory, smelter, core)) return;
-        }
-        Building groundFact = ColonyMason.first(Blocks.groundFactory);
-        if(groundFact != null){
-            ColonyAutopilot.ensurePowerReach(groundFact);
-            if(ColonyAutopilot.branchToFactory(groundFact, Items.silicon)){
-                ColonyAutopilot.setPhase("flux usine");
-                return;
-            }
-            if(ColonyAutopilot.branchToFactory(groundFact, Items.lead)){
-                ColonyAutopilot.setPhase("flux usine");
+        // 6. Nettoyage périodique des impasses convoyeurs
+        if(stepCount - lastPruneStep >= 12){
+            lastPruneStep = stepCount;
+            if(ColonyBeltRouter.pruneDeadEnds(3) > 0){
+                ColonyAutopilot.setPhase("nettoyage convoyeurs");
                 return;
             }
         }
 
-        // --- PHASE 5 : Boucle d'auto-amélioration continue ---
-        if(selfImprove(core, smelter)){
-            return;
+        if(attackMap){
+            ColonyAutopilot.setPhase(ColonyAutopilot.unitsCreated() > 0 ? "production & assaut" : "montée en puissance");
+        }else{
+            ColonyAutopilot.setPhase("défense & économie");
         }
-
-        ColonyAutopilot.setPhase(ColonyControl.queen.stance == ColonyQueen.STANCE_RAID ? "assaut" : "auto-optimisation");
     }
 
-    private static boolean selfImprove(CoreBlock.CoreBuild core, Building smelter){
-        int wave = Vars.state != null ? Math.max(1, Vars.state.wave) : 1;
-        boolean enemyCore = ColonyControl.queen.hasEnemyCore;
-        int cu = core.items == null ? 0 : core.items.get(Items.copper);
-        int pb = core.items == null ? 0 : core.items.get(Items.lead);
-        int si = core.items == null ? 0 : core.items.get(Items.silicon);
-
-        // Réserve minimale de cuivre pour convoyeurs/réparations
-        if(cu < 40){
+    public static boolean chainPowerTo(Building target){
+        if(target == null || Vars.world == null || Groups.build == null) return false;
+        if(target.power != null && target.power.graph != null
+            && target.power.graph.producers.size > 0){
             return false;
         }
-
-        // 5.1 Goulot énergie : ajouter un générateur SEULEMENT si tous les actuels sont alimentés et qu'il y a déficit
-        float[] power = powerStats();
-        float powerBalance = power[0];
-        float powerNeeded = power[1];
-        int gens = ColonyMason.countIncludingQueued(Blocks.combustionGenerator);
-        if(ColonyAutopilot.stepFeedGenerators()){
-            ColonyAutopilot.setPhase("renfort énergie");
-            return true;
-        }
-        if(powerNeeded > 0.1f && powerBalance < 0.3f && gens < 4 && smelter != null
-            && ColonyMason.placeable(Blocks.combustionGenerator) && ColonyMason.canAfford(Blocks.combustionGenerator)){
-            ColonyAutopilot.setPhase("renfort énergie");
-            if(ColonyAutopilot.placeGenerator(smelter)) return true;
-        }
-
-        // 5.2 Escalade défense : Duos (jusqu'à 5), Scatters anti-air (jusqu'à 2), Arcs (jusqu'à 2), Murs (jusqu'à 8)
-        int targetDuos = Math.min(5, 2 + wave / 2 + (enemyCore ? 1 : 0));
-        int duos = ColonyMason.countIncludingQueued(Blocks.duo);
-        if(duos < targetDuos && cu >= 80 && ColonyMason.placeable(Blocks.duo) && ColonyMason.canAfford(Blocks.duo)){
-            ColonyAutopilot.setPhase("renfort défense");
-            if(placeDefenseTurret(core, Blocks.duo, Items.copper, duos)) return true;
-        }
-
-        int scatters = ColonyMason.countIncludingQueued(Blocks.scatter);
-        if(scatters < 2 && cu >= 120 && pb >= 100 && ColonyMason.placeable(Blocks.scatter) && ColonyMason.canAfford(Blocks.scatter)){
-            ColonyAutopilot.setPhase("défense anti-air");
-            if(placeDefenseTurret(core, Blocks.scatter, Items.lead, scatters + 2)) return true;
-        }
-
-        int arcs = ColonyMason.countIncludingQueued(Blocks.arc);
-        if(arcs < 2 && powerBalance > 1.0f && cu >= 100 && pb >= 100 && ColonyMason.placeable(Blocks.arc) && ColonyMason.canAfford(Blocks.arc)){
-            ColonyAutopilot.setPhase("défense électrique");
-            if(placeDefenseTurret(core, Blocks.arc, null, arcs + 4)) return true;
-        }
-
-        int targetWalls = Math.min(8, 4 + wave);
-        int walls = ColonyMason.countIncludingQueued(Blocks.copperWall);
-        if(walls < targetWalls && cu >= 80 && ColonyMason.placeable(Blocks.copperWall) && ColonyMason.canAfford(Blocks.copperWall)){
-            ColonyAutopilot.setPhase("renfort murs");
-            if(placeFrontWall(core, Blocks.copperWall, walls)) return true;
-        }
-
-        // 5.3 Escalade économie
-        if(cu < 250 && ColonyAutopilot.stepDrills(Items.copper, 5)){
-            ColonyAutopilot.setPhase("expansion cuivre");
-            return true;
-        }
-        if(ColonyAutopilot.stepLink(Items.copper)){
-            ColonyAutopilot.setPhase("flux cuivre");
-            return true;
-        }
-        if(pb < 250 && ColonyAutopilot.stepDrills(Items.lead, 4)){
-            ColonyAutopilot.setPhase("expansion plomb");
-            return true;
-        }
-        if(ColonyAutopilot.stepLink(Items.lead)){
-            ColonyAutopilot.setPhase("flux plomb");
-            return true;
-        }
-
-        // 5.4 Escalade armée : 2e usine aérienne si silicium/plomb abondants
-        int airCount = ColonyMason.countIncludingQueued(Blocks.airFactory);
-        if(airCount < 2 && si >= 60 && pb >= 140 && cu >= 120 && powerBalance > 0.4f
-            && ColonyMason.placeable(Blocks.airFactory) && ColonyMason.canAfford(Blocks.airFactory)){
-            ColonyAutopilot.setPhase("expansion usine");
-            if(placeFactory(Blocks.airFactory, smelter, core)) return true;
-        }
-
-        return false;
-    }
-
-    private static boolean placeDefenseTurret(CoreBlock.CoreBuild core, Block turret, Item ammo, int index){
-        float[] aim = ColonyAutopilot.threatPoint(core);
-        int rot = ColonyAutopilot.rotTowardTile(core.tileX(), core.tileY(), Math.round(aim[0]), Math.round(aim[1]));
-        int perp = (rot + 1) & 3;
-        int spread = (index % 2 == 0 ? 1 : -1) * ((index + 1) / 2) * 2;
-        int dist = 7 + (index / 3) * 2;
-        int tx = core.tileX() + ColonyAutopilot.dx(rot) * dist + ColonyAutopilot.dx(perp) * spread;
-        int ty = core.tileY() + ColonyAutopilot.dy(rot) * dist + ColonyAutopilot.dy(perp) * spread;
-        int[] spot = ColonyMason.findSpot(turret, tx, ty, 5, false);
-        if(spot == null) spot = ColonyMason.findSpot(turret, tx, ty, 8, true);
-        if(spot == null || !ColonyMason.canAfford(turret)) return false;
-        if(!ColonyMason.placeBlock(turret, spot[0], spot[1], rot)) return false;
-        Building built = Vars.world.build(spot[0], spot[1]);
-        if(built != null){
-            if(ammo != null){
-                ColonyAutopilot.feed(ammo, built, (rot + 2) & 3, 1);
-            }else{
-                ColonyAutopilot.ensurePowerReach(built);
+        Team team = ColonyMason.team();
+        Building src = null;
+        float bestD = Float.MAX_VALUE;
+        for(Building b : Groups.build){
+            if(b == null || b.team != team || b.pos() == target.pos()) continue;
+            boolean powered = b.block == Blocks.combustionGenerator
+                || (b.block == Blocks.powerNode && b.power != null && b.power.graph != null && b.power.graph.producers.size > 0 && b.power.links.size < 9);
+            if(!powered) continue;
+            float d = b.dst(target);
+            if(d < bestD){
+                bestD = d;
+                src = b;
             }
         }
-        return true;
-    }
+        if(src == null) return false;
 
-    private static boolean placeFrontWall(CoreBlock.CoreBuild core, Block wall, int index){
-        float[] aim = ColonyAutopilot.threatPoint(core);
-        int rot = ColonyAutopilot.rotTowardTile(core.tileX(), core.tileY(), Math.round(aim[0]), Math.round(aim[1]));
-        int perp = (rot + 1) & 3;
-        int spread = (index % 2 == 0 ? 1 : -1) * ((index + 1) / 2);
-        int tx = core.tileX() + ColonyAutopilot.dx(rot) * 10 + ColonyAutopilot.dx(perp) * spread;
-        int ty = core.tileY() + ColonyAutopilot.dy(rot) * 10 + ColonyAutopilot.dy(perp) * spread;
-        int[] spot = ColonyMason.findSpot(wall, tx, ty, 3, false);
-        if(spot == null) spot = ColonyMason.findSpot(wall, tx, ty, 5, true);
-        if(spot == null || !ColonyMason.canAfford(wall)) return false;
-        return ColonyMason.placeBlock(wall, spot[0], spot[1], 0);
-    }
-
-    private static boolean placeFactory(Block block, Building smelter, CoreBlock.CoreBuild core){
-        int px = smelter != null ? smelter.tileX() : core.tileX();
-        int py = smelter != null ? smelter.tileY() + 4 : core.tileY() + 6;
-        Item flowItem = block == Blocks.airFactory ? Items.silicon : Items.lead;
-        int[] spot = ColonyAutopilot.spotOnFlow(block, flowItem);
-        if(spot == null) spot = ColonyMason.findSpot(block, px, py, 12, false);
-        if(spot == null) spot = ColonyMason.findSpot(block, core.tileX(), core.tileY(), 16, true);
-        if(spot == null) return false;
-        int rot = ColonyAutopilot.openFront(block, spot[0], spot[1]);
-        if(rot < 0) rot = smelter != null ? (smelter.rotation + 2) & 3 : 1;
-        if(!ColonyMason.placeBlock(block, spot[0], spot[1], rot)) return false;
-        Building factory = Vars.world.build(spot[0], spot[1]);
-        if(factory != null){
-            if(smelter != null && smelter.block instanceof GenericCrafter && Items.silicon != null){
-                int side = (smelter.rotation + 2) & 3;
-                int[] from = ColonyMason.outside(smelter, side, Math.max(0, smelter.block.size / 2));
-                int[] into = ColonyMason.outside(factory, (rot + 2) & 3, 1);
-                if(from != null && into != null){
-                    ColonyMason.routeOnto(Items.silicon, from[0], from[1], into[0], into[1],
-                        ColonyAutopilot.rotTowardTile(into[0], into[1], factory.tileX(), factory.tileY()));
-                }
+        if(bestD <= 5.5f * 8f){
+            int mx = (src.tileX() + target.tileX()) / 2;
+            int my = (src.tileY() + target.tileY()) / 2;
+            if(hasPoweredNodeNear(mx, my, 2)){
+                ColonyAutopilot.relinkAll();
+                return false;
             }
-            ColonyAutopilot.branchToFactory(factory, Items.silicon);
-            if(block == Blocks.groundFactory){
-                ColonyAutopilot.branchToFactory(factory, Items.lead);
-            }
-            ColonyAutopilot.ensurePowerReach(factory);
+            return placeNodeNear(mx, my, 4);
         }
-        ColonyAutopilot.configureFactories();
-        return true;
-    }
 
-    /** Empêche le produit d'un four (ex: silicium) de boucher ses propres convoyeurs d'entrée (sable/charbon). */
-    private static void unclogInputBelts(Building crafter, Item product){
-        if(crafter == null || product == null || Vars.world == null) return;
-        int cx = crafter.tileX(), cy = crafter.tileY();
-        for(int dy = -3; dy <= 4; dy++){
-            for(int dx = -3; dx <= 4; dx++){
-                Building b = Vars.world.build(cx + dx, cy + dy);
-                if(b == null || b == crafter || b.team != crafter.team || b.items == null) continue;
-                if(!ColonyMason.isBelt(b.block)) continue;
-                int lane = ColonyMason.lane(b.tileX(), b.tileY());
-                if(lane >= 0 && lane != product.id && b.items.get(product) > 0){
-                    b.items.remove(product, b.items.get(product));
-                }
-            }
+        double ang = Math.atan2(target.tileY() - src.tileY(), target.tileX() - src.tileX());
+        int nx = src.tileX() + (int)Math.round(Math.cos(ang) * 5.0);
+        int ny = src.tileY() + (int)Math.round(Math.sin(ang) * 5.0);
+        if(hasPoweredNodeNear(nx, ny, 2)){
+            ColonyAutopilot.relinkAll();
+            return false;
         }
+        return placeNodeNear(nx, ny, 3);
     }
 
-    private static boolean feedUnfedTurrets(){
+    private static boolean hasPoweredNodeNear(int cx, int cy, int r){
         if(Groups.build == null) return false;
-        mindustry.game.Team team = ColonyMason.team();
+        Team team = ColonyMason.team();
         for(Building b : Groups.build){
-            if(b == null || !b.isValid() || b.team != team) continue;
-            if(b.block == Blocks.duo && !ColonyAutopilot.fed(b, Items.copper)){
-                if(ColonyAutopilot.branchToFactory(b, Items.copper)) return true;
-            }else if(b.block == Blocks.scatter && !ColonyAutopilot.fed(b, Items.lead)){
-                if(ColonyAutopilot.branchToFactory(b, Items.lead)) return true;
+            if(b != null && b.team == team && b.block == Blocks.powerNode
+                && b.power != null && b.power.graph != null && b.power.graph.producers.size > 0 && b.power.links.size < 9
+                && Math.abs(b.tileX() - cx) <= r && Math.abs(b.tileY() - cy) <= r){
+                return true;
             }
         }
         return false;
     }
 
-    private static float[] powerStats(){
-        float balance = 0f;
-        float needed = 0f;
-        if(Groups.build == null) return new float[]{0f, 0f};
-        mindustry.game.Team team = ColonyMason.team();
-        java.util.HashSet<PowerGraph> graphs = new java.util.HashSet<PowerGraph>();
+    private static boolean hasNodeNear(int cx, int cy, int r){
+        if(Groups.build == null) return false;
+        Team team = ColonyMason.team();
         for(Building b : Groups.build){
-            if(b == null || b.team != team || b.power == null || b.power.graph == null) continue;
-            if(graphs.add(b.power.graph)){
-                balance += b.power.graph.getPowerBalance();
-                needed += b.power.graph.getPowerNeeded();
+            if(b != null && b.team == team && b.block == Blocks.powerNode
+                && Math.abs(b.tileX() - cx) <= r && Math.abs(b.tileY() - cy) <= r){
+                return true;
             }
         }
-        return new float[]{balance, needed};
+        return false;
+    }
+
+    private static boolean placeNodeNear(int cx, int cy, int maxR){
+        if(!ColonyMason.canAfford(Blocks.powerNode) || !ColonyMason.placeable(Blocks.powerNode)) return false;
+        CoreBlock.CoreBuild core = ColonyMason.core();
+        if(core == null || Vars.world == null) return false;
+        Team team = ColonyMason.team();
+        int w = Vars.world.width(), h = Vars.world.height();
+        for(int r = 0; r <= maxR; r++){
+            for(int dx = -r; dx <= r; dx++){
+                for(int dy = -r; dy <= r; dy++){
+                    if(r > 0 && Math.abs(dx) != r && Math.abs(dy) != r) continue;
+                    int x = cx + dx, y = cy + dy;
+                    if(x < 2 || y < 2 || x >= w - 2 || y >= h - 2) continue;
+                    if(ColonyMason.footprintOccupied(Blocks.powerNode, x, y)) continue;
+                    if(ColonyMason.coversCoreClearance(Blocks.powerNode, x, y, core)) continue;
+                    if(!Build.validPlaceIgnoreUnits(Blocks.powerNode, team, x, y, 0, true, true)) continue;
+                    return ColonyMason.queueConfiguredPlan(Blocks.powerNode, x, y, 0, null, -1);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean placeDrill(Item item, int nearX, int nearY, int radius){
+        Drill drill = (Drill)Blocks.mechanicalDrill;
+        if(!ColonyMason.canAfford(drill) || !ColonyMason.placeable(drill)) return false;
+        int[] spot = ColonyTerrain.findPackedDrillSpot(drill, item, nearX, nearY, radius);
+        if(spot == null) return false;
+        return ColonyMason.placeDrill(drill, spot[0], spot[1], item);
+    }
+
+    private static boolean connectUnlinkedDrillToCore(Item item){
+        if(Groups.build == null) return false;
+        CoreBlock.CoreBuild core = ColonyMason.core();
+        if(core == null) return false;
+        Team team = ColonyMason.team();
+        for(Building b : Groups.build){
+            if(b == null || b.team != team || !(b.block instanceof Drill)) continue;
+            if(ColonyMason.sourceItem(b) != item.id) continue;
+            if(ColonyBeltRouter.isAlreadyConnected(b, core, item)) continue;
+            if(ColonyBeltRouter.routeBuildingToCore(b, item)) return true;
+        }
+        return false;
+    }
+
+    private static Building firstBlock(Block blk){
+        if(Groups.build == null) return null;
+        Team team = ColonyMason.team();
+        for(Building b : Groups.build){
+            if(b != null && b.team == team && b.block == blk) return b;
+        }
+        return null;
+    }
+
+    private static List<Building> allBlocks(Block blk){
+        List<Building> list = new ArrayList<>();
+        if(Groups.build == null) return list;
+        Team team = ColonyMason.team();
+        for(Building b : Groups.build){
+            if(b != null && b.team == team && b.block == blk) list.add(b);
+        }
+        return list;
+    }
+
+    private static List<Building> allDrillsFor(Item item){
+        List<Building> list = new ArrayList<>();
+        if(Groups.build == null) return list;
+        Team team = ColonyMason.team();
+        for(Building b : Groups.build){
+            if(b != null && b.team == team && b.block instanceof Drill && ColonyMason.sourceItem(b) == item.id){
+                list.add(b);
+            }
+        }
+        return list;
+    }
+
+    private static boolean feedUnfedGenerators(){
+        List<Building> gens = allBlocks(Blocks.combustionGenerator);
+        if(gens.isEmpty()) return false;
+        List<Building> coalDrills = allDrillsFor(Items.coal);
+        if(coalDrills.isEmpty()) return false;
+        for(Building g : gens){
+            if(!hasNodeNear(g.tileX(), g.tileY(), 5)){
+                if(placeNodeNear(g.tileX(), g.tileY(), 3)) return true;
+            }
+        }
+        // Relier g1..gn au réseau de g0 s'ils sont sur des graphes séparés
+        Building g0 = gens.get(0);
+        for(int gi = 1; gi < gens.size(); gi++){
+            Building g = gens.get(gi);
+            if(g.power != null && g0.power != null && g.power.graph != g0.power.graph){
+                if(chainPowerTo(g)) return true;
+            }
+        }
+        // Relie les générateurs à coalDrills[0] (1 foreuse 4/4 = 48/m = 1.6 générateurs; au-delà de 2 gens, utiliser coalDrills[1])
+        for(int gi = 0; gi < gens.size(); gi++){
+            Building g = gens.get(gi);
+            boolean connected = false;
+            for(Building d : coalDrills){
+                if(ColonyBeltRouter.isAlreadyConnected(d, g, Items.coal)){
+                    connected = true;
+                    break;
+                }
+            }
+            if(!connected){
+                int pref = Math.min(gi / 2, coalDrills.size() - 1);
+                if(ColonyBeltRouter.routeBuildingToTarget(coalDrills.get(pref), g, Items.coal)) return true;
+                if(pref != 0 && ColonyBeltRouter.routeBuildingToTarget(coalDrills.get(0), g, Items.coal)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean feedAllSmelters(){
+        List<Building> smelters = allBlocks(Blocks.siliconSmelter);
+        if(smelters.isEmpty()) return false;
+        List<Building> coalDrills = allDrillsFor(Items.coal);
+        List<Building> sandDrills = allDrillsFor(Items.sand);
+        List<Building> gens = allBlocks(Blocks.combustionGenerator);
+
+        for(int pass = 0; pass < 2; pass++){
+            int targetSand = pass == 0 ? 2 : 4;
+            int targetCoal = pass == 0 ? 1 : 2;
+            for(Building s : smelters){
+                if(chainPowerTo(s)) return true;
+                int sandConn = 0;
+                for(Building d : sandDrills){
+                    if(ColonyBeltRouter.isAlreadyConnected(d, s, Items.sand)) sandConn++;
+                }
+                if(sandConn < Math.min(targetSand, sandDrills.size())){
+                    sandDrills.sort((a, b) -> Integer.compare(
+                        Math.abs(a.tileX() - s.tileX()) + Math.abs(a.tileY() - s.tileY()),
+                        Math.abs(b.tileX() - s.tileX()) + Math.abs(b.tileY() - s.tileY())));
+                    for(Building d : sandDrills){
+                        if(ColonyBeltRouter.isAlreadyConnected(d, s, Items.sand)) continue;
+                        if(ColonyBeltRouter.routeBuildingToTarget(d, s, Items.sand)) return true;
+                    }
+                }
+                int coalConn = 0;
+                for(Building d : coalDrills){
+                    if(ColonyBeltRouter.isAlreadyConnected(d, s, Items.coal)) coalConn++;
+                }
+                if(coalConn < Math.min(targetCoal, coalDrills.size())){
+                    coalDrills.sort((a, b) -> Integer.compare(
+                        Math.abs(a.tileX() - s.tileX()) + Math.abs(a.tileY() - s.tileY()),
+                        Math.abs(b.tileX() - s.tileX()) + Math.abs(b.tileY() - s.tileY())));
+                    for(Building d : coalDrills){
+                        boolean feedsGen = false;
+                        for(Building g : gens){
+                            if(ColonyBeltRouter.isAlreadyConnected(d, g, Items.coal)
+                                || (Math.abs(d.tileX() - g.tileX()) <= 2 && Math.abs(d.tileY() - g.tileY()) <= 2)){
+                                feedsGen = true; break;
+                            }
+                        }
+                        if(feedsGen) continue;
+                        if(ColonyBeltRouter.isAlreadyConnected(d, s, Items.coal)) continue;
+                        if(ColonyBeltRouter.routeBuildingToTarget(d, s, Items.coal)) return true;
+                    }
+                    if(coalConn == 0){
+                        for(Building d : coalDrills){
+                            if(ColonyBeltRouter.isAlreadyConnected(d, s, Items.coal)) continue;
+                            if(ColonyBeltRouter.routeBuildingToTarget(d, s, Items.coal)) return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean exportAllSmelters(CoreBlock.CoreBuild core){
+        List<Building> smelters = allBlocks(Blocks.siliconSmelter);
+        List<Building> factories = allBlocks(Blocks.airFactory);
+        factories.addAll(allBlocks(Blocks.groundFactory));
+        for(int i = 0; i < smelters.size(); i++){
+            Building s = smelters.get(i);
+            if(!ColonyBeltRouter.isAlreadyConnected(s, core, Items.silicon)){
+                if(ColonyBeltRouter.routeBuildingToCore(s, Items.silicon)) return true;
+            }
+            if(i < factories.size()){
+                Building af = factories.get(i);
+                if(!ColonyBeltRouter.isAlreadyConnected(s, af, Items.silicon)){
+                    if(ColonyBeltRouter.routeBuildingToTarget(s, af, Items.silicon)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean powerAndFeedUnitFactories(CoreBlock.CoreBuild core){
+        List<Building> factories = allBlocks(Blocks.airFactory);
+        factories.addAll(allBlocks(Blocks.groundFactory));
+        List<Building> smelters = allBlocks(Blocks.siliconSmelter);
+        List<Building> pbDrills = allDrillsFor(Items.lead);
+
+        for(Building af : factories){
+            if(chainPowerTo(af)) return true;
+            // 1. Silicium (requis par AirFactory ET GroundFactory)
+            boolean fedSi = false;
+            for(Building s : smelters){
+                if(ColonyBeltRouter.isAlreadyConnected(s, af, Items.silicon)){
+                    fedSi = true;
+                    break;
+                }
+            }
+            if(!fedSi && !smelters.isEmpty()){
+                smelters.sort((a, b) -> Integer.compare(
+                    Math.abs(a.tileX() - af.tileX()) + Math.abs(a.tileY() - af.tileY()),
+                    Math.abs(b.tileX() - af.tileX()) + Math.abs(b.tileY() - af.tileY())));
+                for(Building s : smelters){
+                    if(ColonyBeltRouter.routeBuildingToTarget(s, af, Items.silicon)) return true;
+                }
+            }
+            // 2. Plomb (requis par GroundFactory pour Dagger : 10 Si + 10 Pb !)
+            if(af.block == Blocks.groundFactory && !pbDrills.isEmpty()){
+                boolean fedPb = false;
+                for(Building d : pbDrills){
+                    if(ColonyBeltRouter.isAlreadyConnected(d, af, Items.lead)){
+                        fedPb = true;
+                        break;
+                    }
+                }
+                if(!fedPb){
+                    pbDrills.sort((a, b) -> Integer.compare(
+                        Math.abs(a.tileX() - af.tileX()) + Math.abs(a.tileY() - af.tileY()),
+                        Math.abs(b.tileX() - af.tileX()) + Math.abs(b.tileY() - af.tileY())));
+                    for(Building d : pbDrills){
+                        if(ColonyBeltRouter.routeBuildingToTarget(d, af, Items.lead)) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void configureFactories(boolean attackMap){
+        if(Blocks.groundFactory instanceof UnitFactory){
+            int daggerIdx = findPlanIndex((UnitFactory)Blocks.groundFactory, UnitTypes.dagger);
+            if(daggerIdx < 0) daggerIdx = 0;
+            for(Building gb : allBlocks(Blocks.groundFactory)){
+                if(gb instanceof UnitFactory.UnitFactoryBuild){
+                    UnitFactory.UnitFactoryBuild gufb = (UnitFactory.UnitFactoryBuild)gb;
+                    if(gufb.currentPlan != daggerIdx){
+                        try{ Call.tileConfig(null, gufb, daggerIdx); }catch(Throwable ignored){}
+                    }
+                }
+            }
+        }
+        if(!(Blocks.airFactory instanceof UnitFactory)) return;
+        UnitFactory uf = (UnitFactory)Blocks.airFactory;
+        int flareIdx = findPlanIndex(uf, UnitTypes.flare);
+        int monoIdx = findPlanIndex(uf, UnitTypes.mono);
+        if(flareIdx < 0) flareIdx = 0;
+
+        int existingMonos = countUnits(UnitTypes.mono);
+        int wantPlan;
+        if(attackMap){
+            wantPlan = flareIdx;
+        }else{
+            if(ColonyAutopilot.unitsCreated() < 2){
+                wantPlan = flareIdx;
+            }else if(existingMonos < 2 && monoIdx >= 0){
+                wantPlan = monoIdx;
+            }else{
+                wantPlan = flareIdx;
+            }
+        }
+
+        for(Building b : allBlocks(Blocks.airFactory)){
+            if(b instanceof UnitFactory.UnitFactoryBuild){
+                UnitFactory.UnitFactoryBuild ufb = (UnitFactory.UnitFactoryBuild)b;
+                if(ufb.currentPlan != wantPlan){
+                    try{ Call.tileConfig(null, ufb, wantPlan); }catch(Throwable ignored){}
+                }
+            }
+        }
+    }
+
+    private static int findPlanIndex(UnitFactory uf, UnitType type){
+        if(uf == null || uf.plans == null) return -1;
+        for(int i = 0; i < uf.plans.size; i++){
+            if(uf.plans.get(i) != null && uf.plans.get(i).unit == type) return i;
+        }
+        return -1;
+    }
+
+    private static int countEnemyScatters(){
+        if(Groups.build == null) return 0;
+        Team mine = ColonyMason.team();
+        int c = 0;
+        for(Building b : Groups.build){
+            if(b != null && b.team != mine && b.block == Blocks.scatter) c++;
+        }
+        return c;
+    }
+
+    private static int countUnits(UnitType type){
+        if(Groups.unit == null) return 0;
+        Team team = ColonyMason.team();
+        int c = 0;
+        for(mindustry.gen.Unit u : Groups.unit){
+            if(u != null && !u.dead && u.team == team && u.type == type) c++;
+        }
+        return c;
+    }
+
+    private static int[] findSiliconAnchor(CoreBlock.CoreBuild core){
+        Building gen = firstBlock(Blocks.combustionGenerator);
+        List<Building> sand = allDrillsFor(Items.sand);
+        if(gen != null && !sand.isEmpty()){
+            return new int[]{(gen.tileX() + sand.get(0).tileX()) / 2, (gen.tileY() + sand.get(0).tileY()) / 2};
+        }
+        if(gen != null) return new int[]{gen.tileX(), gen.tileY()};
+        List<Building> coal = allDrillsFor(Items.coal);
+        if(!coal.isEmpty()) return new int[]{coal.get(0).tileX(), coal.get(0).tileY()};
+        return new int[]{core.tileX(), core.tileY()};
+    }
+
+    private static boolean placeAdjacentOrNear(Block block, int cx, int cy, int maxRadius, int startR){
+        CoreBlock.CoreBuild core = ColonyMason.core();
+        if(core == null || Vars.world == null) return false;
+        Team team = ColonyMason.team();
+        int w = Vars.world.width(), h = Vars.world.height();
+        for(int r = startR; r <= maxRadius; r++){
+            for(int dx = -r; dx <= r; dx++){
+                for(int dy = -r; dy <= r; dy++){
+                    if(Math.abs(dx) != r && Math.abs(dy) != r) continue;
+                    int x = cx + dx, y = cy + dy;
+                    if(x < 2 || y < 2 || x >= w - 2 || y >= h - 2) continue;
+                    if(ColonyMason.footprintOccupied(block, x, y)) continue;
+                    if(ColonyMason.coversCoreClearance(block, x, y, core)) continue;
+                    if(ColonyMason.coversSpawn(block, x, y)) continue;
+                    if(ColonyTerrain.isOnEnemyPath(x, y)) continue;
+                    if(!Build.validPlaceIgnoreUnits(block, team, x, y, 0, true, true)) continue;
+                    Tile t = Vars.world.tile(x, y);
+                    if(t != null && (t.drop() == Items.copper || t.drop() == Items.lead || t.drop() == Items.coal)) continue;
+                    // Pour les fours/usines, laisser 1 tuile libre autour des foreuses pour éviter toute contamination de tapis !
+                    if((block == Blocks.siliconSmelter || block == Blocks.airFactory || block == Blocks.groundFactory)
+                        && isTouchingDrill(x, y, block.size, team)) continue;
+                    return ColonyMason.queueConfiguredPlan(block, x, y, 0, null, -1);
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Pose un bloc 1x1 (ex. CombustionGenerator) DIRECTEMENT collé à l'empreinte d'une foreuse (0 tapis requis !). */
+    private static boolean placeTouchingDrill(Block block, Building drill){
+        if(drill == null || Vars.world == null) return false;
+        CoreBlock.CoreBuild core = ColonyMason.core();
+        if(core == null) return false;
+        Team team = ColonyMason.team();
+        int w = Vars.world.width(), h = Vars.world.height();
+        int sz = drill.block.size;
+        int o = -(sz - 1) / 2;
+        int[] dx = {1, 0, -1, 0};
+        int[] dy = {0, 1, 0, -1};
+        for(int tx = drill.tileX() + o; tx < drill.tileX() + o + sz; tx++){
+            for(int ty = drill.tileY() + o; ty < drill.tileY() + o + sz; ty++){
+                for(int d = 0; d < 4; d++){
+                    int x = tx + dx[d], y = ty + dy[d];
+                    if(x >= drill.tileX() + o && x < drill.tileX() + o + sz && y >= drill.tileY() + o && y < drill.tileY() + o + sz) continue;
+                    if(x < 2 || y < 2 || x >= w - 2 || y >= h - 2) continue;
+                    if(ColonyMason.footprintOccupied(block, x, y)) continue;
+                    if(ColonyMason.coversCoreClearance(block, x, y, core)) continue;
+                    if(ColonyMason.coversSpawn(block, x, y)) continue;
+                    if(!Build.validPlaceIgnoreUnits(block, team, x, y, 0, true, true)) continue;
+                    return ColonyMason.queueConfiguredPlan(block, x, y, 0, null, -1);
+                }
+            }
+        }
+        return false;
+    }
+
+        private static boolean isTouchingDrill(int cx, int cy, int size, Team team){
+        if(Vars.world == null) return false;
+        int o = -(size - 1) / 2;
+        int[] dx = {1, 0, -1, 0};
+        int[] dy = {0, 1, 0, -1};
+        for(int x = cx + o; x < cx + o + size; x++){
+            for(int y = cy + o; y < cy + o + size; y++){
+                for(int d = 0; d < 4; d++){
+                    Building nb = Vars.world.build(x + dx[d], y + dy[d]);
+                    if(nb != null && nb.team == team && nb.block instanceof Drill) return true;
+                }
+            }
+        }
+        return false;
     }
 }

@@ -1,113 +1,158 @@
 package colony;
 
 import arc.math.geom.Vec2;
+import mindustry.Vars;
 import mindustry.ai.Pathfinder;
 import mindustry.entities.Units;
 import mindustry.entities.units.AIController;
+import mindustry.game.Team;
 import mindustry.gen.Building;
+import mindustry.gen.Groups;
 import mindustry.gen.Teamc;
+import mindustry.gen.Unit;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
 
-/**
- * Unités au sol (Stell, Locus, Merui, Dagger…) : défense du cœur, assaut,
- * sans marche arrière forcée (moveTo / pathfind). Merui profite du pathfinding legs.
- */
-public class ColonyAssaultAI extends AIController{
+public final class ColonyAssaultAI extends AIController{
     private final ColonyQueen queen;
     private final Vec2 dest = new Vec2();
+    private static boolean squadAttacking;
 
     public ColonyAssaultAI(ColonyQueen queen){
         this.queen = queen;
     }
 
     @Override
-    public boolean isLogicControllable(){
-        return false;
+    public void updateTargeting(){
+        if(unit == null || unit.dead) return;
+        Teamc t = findBestCombatTarget();
+        if(t != null && unit.dst(t) <= unit.range() * 1.15f){
+            target = t;
+            updateWeapons();
+        }else{
+            target = null;
+            stopShooting();
+        }
     }
 
     @Override
     public void updateMovement(){
-        if(queen == null || queen.paused){
-            stopShooting();
+        if(unit == null || unit.dead || queen == null) return;
+        if(queen.ticks < 60) squadAttacking = false;
+
+        // 1. Défense immédiate si un ennemi attaque notre cœur
+        Teamc nearCoreEnemy = Units.closestEnemy(unit.team, queen.coreX, queen.coreY, 26f * 8f, u -> true);
+        if(nearCoreEnemy != null && !squadAttacking){
+            approach(nearCoreEnemy, Math.max(8f * 2.5f, unit.range() * 0.72f));
+            faceTarget();
             return;
         }
-        if(unit.dead) return;
 
-        if(unit.health < unit.maxHealth * 0.25f && (queen.coreX != 0 || queen.coreY != 0)){
-            dest.set(queen.coreX, queen.coreY);
-            approach(dest, 8f * 8f);
-            stopShooting();
-            return;
-        }
-
-        float sight = Math.max(unit.range() * 2f, 8f * 16f);
-        Teamc enemy = Units.closestEnemy(unit.team, unit.x, unit.y, sight, u -> true);
-        if(enemy == null && VarsIndexerSafe()){
-            Building tile = mindustry.Vars.indexer.findEnemyTile(unit.team, unit.x, unit.y, sight, b -> true);
-            if(tile != null) enemy = tile;
-        }
-        if(enemy != null){
-            queen.depositPheromone(enemy.getX(), enemy.getY(), 1.3f);
-            target = enemy;
-        }
-
-        int stance = queen.stance;
-        if(stance == ColonyQueen.STANCE_DEFENSE){
-            if(enemy != null && unit.dst(enemy) < unit.range() * 2.2f){
-                approach(enemy, Math.max(8f, unit.range() * 0.65f));
-                faceTarget();
-            }else{
-                dest.set(queen.coreX, queen.coreY);
-                approach(dest, 8f * 8f);
+        // 2. Mode Attaque (au moins un cœur ennemi existe)
+        CoreBuild enemyCore = closestEnemyCore();
+        if(enemyCore != null){
+            int totalEnemyCores = countEnemyCores();
+            int rallySize = unit.type.flying ? (totalEnemyCores >= 2 ? 12 : 9) : (totalEnemyCores >= 2 ? 8 : 10);
+            int mySquad = countFriendlyCombatUnits();
+            if(!squadAttacking && (mySquad >= rallySize || (mySquad >= 5 && queen.ticks > 8400))){
+                squadAttacking = true;
+            }else if(squadAttacking && mySquad <= 3){
+                squadAttacking = false;
             }
-        }else if(stance == ColonyQueen.STANCE_RAID){
-            if(enemy != null){
-                approach(enemy, Math.max(8f, unit.range() * 0.7f));
-                faceTarget();
-            }else{
-                Teamc core = closestEnemyCore();
-                if(core != null){
-                    approach(core, 8f * 4f);
+
+            if(squadAttacking){
+                if(!unit.type.flying){
+                    // Unités terrestres (Daggers) : suivre le Pathfinder natif vers le cœur ennemi !
+                    // Si une tourelle ou le cœur ennemi est à portée de tir, s'arrêter à portée optimale pour le détruire !
+                    Teamc t = findBestCombatTarget();
+                    if(t != null && unit.dst(t) <= unit.range() * 0.92f){
+                        faceTarget();
+                        return;
+                    }
+                    pathfind(Pathfinder.fieldCore);
+                    faceTarget();
+                    return;
                 }else{
-                    int dir = queen.strongestDir();
-                    if(dir < 0) dir = ColonyQueen.DIR_N;
-                    dest.set(queen.dirX(dir, 8f * 24f), queen.dirY(dir, 8f * 24f));
-                    approach(dest, 16f);
+                    // Unités volantes (Flares) : plonger ensemble directement sur le cœur ennemi
+                    approach(enemyCore, Math.max(8f * 2.5f, unit.range() * 0.72f));
+                    faceTarget();
+                    return;
                 }
-            }
-        }else{
-            if(enemy != null && unit.dst(enemy) < unit.range() * 1.8f){
-                approach(enemy, Math.max(8f, unit.range() * 0.7f));
-                faceTarget();
             }else{
+                // Ralliement sûr près de notre propre cœur
                 dest.set(queen.coreX, queen.coreY);
-                approach(dest, 8f * 12f);
+                if(unit.dst(dest) > 8f * 10f){
+                    approach(dest, 8f * 6f);
+                }
+                return;
             }
         }
 
+        // 3. Mode Survie : intercepte tout ennemi sur la carte
+        Teamc anyEnemy = Units.closestEnemy(unit.team, queen.coreX, queen.coreY, 200f * 8f, u -> true);
+        if(anyEnemy != null){
+            if(!unit.type.flying && unit.dst(anyEnemy) > unit.range() * 1.1f){
+                pathfind(Pathfinder.fieldCore);
+            }else{
+                approach(anyEnemy, Math.max(8f * 2.5f, unit.range() * 0.72f));
+            }
+            faceTarget();
+        }else{
+            dest.set(queen.coreX, queen.coreY);
+            approach(dest, 8f * 10f);
+        }
+    }
+
+    private Teamc findBestCombatTarget(){
+        CoreBuild ec = closestEnemyCore();
+        if(squadAttacking && ec != null && unit.dst(ec) <= unit.range() * 1.15f){
+            return ec;
+        }
+        Teamc close = Units.closestEnemy(unit.team, unit.x, unit.y, unit.range() * 1.1f, u -> true);
+        if(close != null) return close;
+        if(Vars.indexer != null){
+            Building turret = Units.findEnemyTile(unit.team, unit.x, unit.y, unit.range() * 1.05f,
+                b -> b != null && b.block instanceof mindustry.world.blocks.defense.turrets.Turret);
+            if(turret != null) return turret;
+        }
+        if(ec != null && unit.dst(ec) <= unit.range() * 1.15f) return ec;
+        if(Vars.indexer != null){
+            Building b = Units.findEnemyTile(unit.team, unit.x, unit.y, unit.range() * 1.05f, blk -> true);
+            if(b != null) return b;
+        }
+        return null;
+    }
+
+    private void approach(arc.math.geom.Position pos, float range){
+        if(pos == null) return;
+        moveTo(pos, range);
         if(!unit.type.flying && unit.type.canBoost){
             unit.updateBoosting(unit.floorOn() != null && (unit.floorOn().isDeep() || unit.floorOn().damageTaken > 0f));
         }
     }
 
-    private void approach(arc.math.geom.Position pos, float range){
-        if(pos == null) return;
-        // fieldCore mène au cœur allié : on ne l'utilise que pour un repli.
-        boolean towardsOwnCore = queen != null && pos.getX() == queen.coreX && pos.getY() == queen.coreY;
-        if(!unit.isFlying() && !unit.type.omniMovement && towardsOwnCore && unit.dst(pos) > range + 8f * 6f){
-            try{
-                pathfind(Pathfinder.fieldCore);
-                return;
-            }catch(Throwable ignored){
-            }
+    private int countFriendlyCombatUnits(){
+        if(Groups.unit == null) return 0;
+        int c = 0;
+        for(Unit u : Groups.unit){
+            if(u == null || u.dead || u.team != unit.team) continue;
+            if(u.controller() instanceof ColonyAssaultAI) c++;
         }
-        moveTo(pos, range);
+        return c;
     }
 
-    private Teamc closestEnemyCore(){
+    private int countEnemyCores(){
+        int c = 0;
+        for(Team t : Team.all){
+            if(t == unit.team || t.cores() == null) continue;
+            c += t.cores().size;
+        }
+        return c;
+    }
+
+    private CoreBuild closestEnemyCore(){
         CoreBuild best = null;
         float bestD = Float.MAX_VALUE;
-        for(mindustry.game.Team t : mindustry.game.Team.all){
+        for(Team t : Team.all){
             if(t == unit.team || t.cores() == null) continue;
             for(int i = 0; i < t.cores().size; i++){
                 CoreBuild c = t.cores().get(i);
@@ -120,9 +165,5 @@ public class ColonyAssaultAI extends AIController{
             }
         }
         return best;
-    }
-
-    private static boolean VarsIndexerSafe(){
-        return mindustry.Vars.indexer != null;
     }
 }

@@ -175,16 +175,31 @@ public final class ColonyMason{
         return n[0];
     }
 
-    /** Compte les blocs déjà construits + ceux en attente dans la file d'Alpha. */
+    /** Compte les blocs déjà construits + chantiers en cours (ConstructBuild) + plans dans la file d'Alpha. */
     public static int countIncludingQueued(Block block){
         int n = count(block);
         if(block == null) return n;
+        final int[] inProg = {0};
+        eachPlaced(b -> {
+            if(b instanceof ConstructBlock.ConstructBuild){
+                ConstructBlock.ConstructBuild cb = (ConstructBlock.ConstructBuild)b;
+                if(cb.current == block) inProg[0]++;
+            }
+        });
+        n += inProg[0];
         Unit u = ColonyAutopilot.coreUnit();
         if(u instanceof Builderc){
             Builderc b = (Builderc)u;
             if(b.plans() != null){
                 for(BuildPlan p : b.plans()){
-                    if(p != null && !p.breaking && p.block == block) n++;
+                    if(p != null && !p.breaking && p.block == block){
+                        // Éviter le double comptage si le ConstructBuild existe déjà sur cette tuile
+                        Building ex = buildAt(p.x, p.y);
+                        if(ex instanceof ConstructBlock.ConstructBuild && ((ConstructBlock.ConstructBuild)ex).current == block){
+                            continue;
+                        }
+                        n++;
+                    }
                 }
             }
         }
@@ -257,6 +272,9 @@ public final class ColonyMason{
     }
 
     public static int[] findDrillSpot(Drill drill, Item item, int nearX, int nearY, int radius){
+        if(ColonyAutopilot.isAutonomous()){
+            return ColonyTerrain.findPackedDrillSpot(drill, item, nearX, nearY, radius);
+        }
         CoreBlock.CoreBuild core = core();
         if(drill == null || item == null || core == null || Vars.world == null) return null;
         if(item.hardness > drill.tier) return null;
@@ -297,6 +315,9 @@ public final class ColonyMason{
 
     public static boolean connectDrill(Building drill, Item item){
         if(drill == null || item == null) return false;
+        if(ColonyAutopilot.isAutonomous()){
+            return ColonyBeltRouter.routeBuildingToCore(drill, item);
+        }
         if(drillLinked(drill, item)) return true;
         int[] start = bestOutput(drill, item, core());
         if(start == null) return false;
@@ -343,6 +364,9 @@ public final class ColonyMason{
         Building b = buildAt(x, y);
         if(b != null && isBelt(b.block) && beltItem(x, y) == item.id){
             if(b.rotation != rot){
+                if(ColonyAutopilot.isAutonomous()){
+                    return queueConfiguredPlan(transport(), x, y, rot, null, item.id);
+                }
                 try{
                     b.tile.setBlock(transport(), b.team, rot);
                 }catch(Throwable t){
@@ -478,11 +502,33 @@ public final class ColonyMason{
      * Le routeur laisse passer la ligne et peut dériver vers un bâtiment voisin
      * (usine) sans casser le flux vers le cœur.
      */
+    public static boolean hasQueued(Block block){
+        if(block == null) return false;
+        Unit u = ColonyAutopilot.coreUnit();
+        if(u instanceof Builderc){
+            Builderc b = (Builderc)u;
+            if(b.plans() != null){
+                for(BuildPlan p : b.plans()){
+                    if(p != null && !p.breaking && p.block == block) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static boolean tapRouter(int x, int y, Item item){
         if(item == null || !placeable(Blocks.router)) return false;
         Building b = buildAt(x, y);
         if(b == null || !isBelt(b.block)) return false;
         if(laneAt(x, y) != item.id) return false;
+        // Un routeur distribue sur ses 4 côtés : interdire s'il touche un convoyeur/routeur d'un AUTRE item !
+        for(int d = 0; d < 4; d++){
+            int nx = x + DX[d], ny = y + DY[d];
+            int nl = laneAt(nx, ny);
+            if(nl >= 0 && nl != item.id) return false;
+            Building nb = buildAt(nx, ny);
+            if(nb != null && isRouter(nb.block) && nl != item.id) return false;
+        }
         if(!replace(b, Blocks.router, 0, item, false, false)) return false;
         setLane(x, y, item.id);
         return true;
@@ -590,6 +636,43 @@ public final class ColonyMason{
             }catch(Throwable ignored){
             }
         }
+    }
+
+    public static int countConnectedDrills(Item item){
+        if(item == null || Groups.build == null) return 0;
+        Team team = team();
+        int n = 0;
+        for(Building b : Groups.build){
+            if(b == null || b.team != team || b.tile == null) continue;
+            if(!(b.block instanceof Drill)) continue;
+            if(b.tile.x != b.tileX() || b.tile.y != b.tileY()) continue;
+            if(drillItem(b) == item && drillLinked(b, item)) n++;
+        }
+        return n;
+    }
+
+    /** Trouve le convoyeur existant du même item le plus proche de (tx, ty) dans un rayon maxDist. */
+    public static int[] findNearestBelt(Item item, int tx, int ty, int maxDist){
+        if(item == null || Vars.world == null) return null;
+        int w = Vars.world.width(), h = Vars.world.height();
+        int bestD = Integer.MAX_VALUE;
+        int bx = -1, by = -1;
+        int minX = Math.max(0, tx - maxDist), maxX = Math.min(w - 1, tx + maxDist);
+        int minY = Math.max(0, ty - maxDist), maxY = Math.min(h - 1, ty + maxDist);
+        for(int y = minY; y <= maxY; y++){
+            for(int x = minX; x <= maxX; x++){
+                Building b = buildAt(x, y);
+                if(b == null || !isBelt(b.block)) continue;
+                if(laneAt(x, y) != item.id) continue;
+                int d = Math.abs(x - tx) + Math.abs(y - ty);
+                if(d >= 2 && d < bestD){
+                    bestD = d;
+                    bx = x;
+                    by = y;
+                }
+            }
+        }
+        return bx >= 0 ? new int[]{bx, by} : null;
     }
 
     public static boolean drillLinked(Building drill, Item item){
@@ -965,7 +1048,7 @@ public final class ColonyMason{
                 path[(n - 1) * 4 + 2] = faceTowardSink(lx, ly, item, core);
             }
         }
-        if(n > 48) return null;
+        if(n > 84) return null;
         return path;
     }
 
@@ -985,6 +1068,12 @@ public final class ColonyMason{
         }
         int lane = laneAt(x, y);
         if(lane >= 0 && lane != item.id) return 0;
+        // Ne jamais longer directement un routeur d'un autre item (fuite garantie dans Mindustry !)
+        for(int d = 0; d < 4; d++){
+            int nx = x + DX[d], ny = y + DY[d];
+            Building nb = buildAt(nx, ny);
+            if(nb != null && isRouter(nb.block) && laneAt(nx, ny) != item.id) return 0;
+        }
         if(pass == 0 && tile.drop() != null) return 0;
         Block transport = transport();
         if(transport == null) return 0;
@@ -1153,6 +1242,9 @@ public final class ColonyMason{
         Team team = team();
         if(footprintOccupied(block, x, y)) return false;
         if(!Build.validPlaceIgnoreUnits(block, team, x, y, rot & 3, true, true)) return false;
+        if(ColonyAutopilot.isAutonomous()){
+            return queue(block, x, y, rot & 3, -1, false, false);
+        }
         if(ColonyAutopilot.useCoreBuilder()){
             return queue(block, x, y, rot & 3, -1, false, false);
         }
@@ -1181,6 +1273,9 @@ public final class ColonyMason{
 
     private static boolean replace(Building existing, Block block, int rot, Item item, boolean belt, boolean junction){
         if(!placeable(block)) return false;
+        if(ColonyAutopilot.isAutonomous()){
+            return queue(block, existing.tileX(), existing.tileY(), rot, item == null ? -1 : item.id, belt, junction);
+        }
         if(ColonyAutopilot.useCoreBuilder()){
             return queue(block, existing.tileX(), existing.tileY(), rot, item == null ? -1 : item.id, belt, junction);
         }
@@ -1210,6 +1305,43 @@ public final class ColonyMason{
         }else if(block instanceof Drill || block instanceof GenericCrafter || block instanceof UnitFactory){
             pending.add(new Pending(x, y, rot, block, itemId, false, false));
         }
+        return true;
+    }
+
+    public static int sourceItem(Building b){
+        if(b == null || Vars.world == null) return -1;
+        if(b instanceof mindustry.world.blocks.production.Drill.DrillBuild){
+            Item dom = ((mindustry.world.blocks.production.Drill.DrillBuild)b).dominantItem;
+            if(dom != null) return dom.id;
+        }
+        return lane(b.tileX(), b.tileY());
+    }
+
+    /** Met en file un BuildPlan (avec config optionnelle ex: Point2 pour BridgeConveyor). Zéro directPlaced. */
+    public static boolean queueConfiguredPlan(Block block, int x, int y, int rot, Object config, int itemId){
+        if(block == null || !inMap(x, y)) return false;
+        Unit u = ColonyAutopilot.coreUnit();
+        if(!(u instanceof Builderc)) return false;
+        Builderc builder = (Builderc)u;
+        if(!builder.canBuild()) return false;
+        int maxQueue = ColonyAutopilot.isAutonomous() ? 96 : 16;
+        if(builder.plans() != null && builder.plans().size >= maxQueue) return false;
+        rot &= 3;
+        // Évite les doublons dans la file
+        if(builder.plans() != null){
+            for(BuildPlan existing : builder.plans()){
+                if(existing != null && !existing.breaking && existing.x == x && existing.y == y && existing.block == block){
+                    return false;
+                }
+            }
+        }
+        builder.addBuild(new BuildPlan(x, y, rot, block, config), false);
+        plansQueued++;
+        boolean isBeltBlk = isBelt(block) || block == Blocks.itemBridge;
+        boolean isJunc = block == Blocks.junction;
+        if(isJunc) setLane(x, y, -2);
+        else if(itemId >= 0) setLane(x, y, itemId);
+        pending.add(new Pending(x, y, rot, block, itemId, isBeltBlk, isJunc));
         return true;
     }
 
@@ -1256,7 +1388,7 @@ public final class ColonyMason{
         }
     }
 
-    private static boolean footprintOccupied(Block block, int x, int y){
+    public static boolean footprintOccupied(Block block, int x, int y){
         int size = Math.max(1, block.size);
         int o = -(size - 1) / 2;
         for(int dx = 0; dx < size; dx++){
@@ -1287,7 +1419,7 @@ public final class ColonyMason{
         return false;
     }
 
-    private static boolean coversCoreClearance(Block block, int x, int y, CoreBlock.CoreBuild core){
+    public static boolean coversCoreClearance(Block block, int x, int y, CoreBlock.CoreBuild core){
         int size = block.size;
         int o = -(size - 1) / 2;
         int cs = core.block.size;
@@ -1321,7 +1453,7 @@ public final class ColonyMason{
         return false;
     }
 
-    private static boolean coversSpawn(Block block, int x, int y){
+    public static boolean coversSpawn(Block block, int x, int y){
         if(Vars.spawner == null) return false;
         Seq<Tile> spawns = Vars.spawner.getSpawns();
         if(spawns == null) return false;
